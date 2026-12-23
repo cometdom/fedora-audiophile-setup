@@ -164,6 +164,64 @@ class Sdk(unittest.TestCase):
             finally:
                 aui.NET_LINK, aui.NET_LIVE, aui.STATE_DIR = old
 
+    def test_self_update_redeploys_the_installed_interface(self):
+        with tempfile.TemporaryDirectory() as t:
+            tp = Path(t); repo = tp / "repo"; (repo / "web-ui").mkdir(parents=True); (repo / "extras").mkdir()
+            (repo / "web-ui" / "audiophile-ui.py").write_text("X = 2\n")
+            (repo / "web-ui" / "audiophile-ui.service").write_text("[Service]\nExecStart=/x\n")
+            (repo / "extras" / "answers-example.env").write_text("#UA_A=1\n")
+            calls = tp / "calls"; bindir = tp / "bin"; bindir.mkdir()
+            for n in ("systemctl-stub", "systemd-run-stub"):
+                f = bindir / n; f.write_text(f'#!/bin/bash\necho "{n} $*" >> {calls}\n'); f.chmod(0o755)
+            old = (aui.UI_INSTALL_DIR, aui.UI_UNIT_DIR, aui.SYSTEMCTL, aui.SYSTEMD_RUN)
+            aui.UI_INSTALL_DIR, aui.UI_UNIT_DIR = tp / "lib", tp / "units"
+            aui.SYSTEMCTL, aui.SYSTEMD_RUN = str(bindir / "systemctl-stub"), str(bindir / "systemd-run-stub")
+            try:
+                (tp / "lib").mkdir(); (tp / "lib" / "audiophile-ui.py").write_text("X = 1\n")        # the stale installed copy
+                log = open(tp / "log", "w+")
+                self.assertEqual(aui.redeploy_ui(str(repo))(log), 0)
+                self.assertEqual((tp / "lib" / "audiophile-ui.py").read_text(), "X = 2\n")
+                self.assertEqual(oct((tp / "lib" / "audiophile-ui.py").stat().st_mode & 0o777), "0o755")
+                self.assertEqual((tp / "lib" / "answers-example.env").read_text(), "#UA_A=1\n")
+                self.assertTrue((tp / "units" / "audiophile-ui.service").exists())
+                c = calls.read_text()
+                self.assertIn("systemctl-stub daemon-reload", c); self.assertIn("stop audiophile-ui.service", c)   # delayed restart
+                log.flush(); self.assertIn("Ctrl+F5", (tp / "log").read_text())
+                calls.unlink(); log = open(tp / "log", "w+")
+                self.assertEqual(aui.redeploy_ui(str(repo))(log), 0)                                  # nothing new: no restart
+                log.flush(); self.assertFalse(calls.exists()); self.assertIn("already up to date", (tp / "log").read_text())
+                (repo / "web-ui" / "audiophile-ui.py").write_text("def broken(:\n")
+                log = open(tp / "log", "w+")
+                self.assertEqual(aui.redeploy_ui(str(repo))(log), 1)                                   # never install a broken file
+                self.assertEqual((tp / "lib" / "audiophile-ui.py").read_text(), "X = 2\n")
+                self.assertFalse(calls.exists())
+                self.assertEqual(aui.redeploy_ui(str(tp / "nope"))(open(tp / "log", "w+")), 1)
+            finally:
+                aui.UI_INSTALL_DIR, aui.UI_UNIT_DIR, aui.SYSTEMCTL, aui.SYSTEMD_RUN = old
+
+    def test_tune_version_comes_from_the_installed_binary(self):
+        with tempfile.TemporaryDirectory() as t:
+            tp = Path(t); old = (aui.TUNE_BIN, aui.TUNE_STATE, aui.TUNE_UNIT)
+            aui.TUNE_BIN, aui.TUNE_STATE, aui.TUNE_UNIT = tp / "tune-server", tp / "tune.env", tp / "no-unit"
+            def fake(body, mtime):
+                aui.TUNE_BIN.write_text("#!/bin/bash\n" + body + "\n"); aui.TUNE_BIN.chmod(0o755); os.utime(aui.TUNE_BIN, (mtime, mtime))
+            try:
+                self.assertIsNone(aui.tune_binary_version())                              # not installed
+                fake('echo "tune-server v1.0.0-rc21 (build 123)"', 1000)
+                self.assertEqual(aui.tune_binary_version(), "1.0.0-rc21")
+                aui.TUNE_STATE.write_text("TUNE_VERSION=1.0.0-rc20\nTUNE_DIRETTA=1\n")     # stale: updated by hand since
+                aui._tag_cache["tune-1"] = (time.time(), "1.0.0-rc21")
+                st = aui.tune_status()
+                self.assertEqual(st["installed"], "1.0.0-rc21"); self.assertFalse(st["update_available"])
+                fake('echo 1.0.0-rc22', 2000); self.assertEqual(aui.tune_binary_version(), "1.0.0-rc22")   # re-read when the binary changes
+                fake('echo "no version here"', 3000); self.assertIsNone(aui.tune_binary_version())
+                self.assertEqual(aui.tune_status()["installed"], "1.0.0-rc20")             # falls back to the state file
+                fake('echo 1.0.0; exit 3', 4000); self.assertIsNone(aui.tune_binary_version())  # failing binary: ignored
+                fake('sleep 30', 5000)
+                t0 = time.time(); self.assertIsNone(aui.tune_binary_version()); self.assertLess(time.time() - t0, 10)   # hang: killed
+            finally:
+                aui.TUNE_BIN, aui.TUNE_STATE, aui.TUNE_UNIT = old; aui._bin_cache.clear()
+
     def test_rebuild_forces_the_newest_sdk(self):
         with tempfile.TemporaryDirectory() as t:
             home = Path(t); (home / "DirettaRendererUPnP" / ".git").mkdir(parents=True)

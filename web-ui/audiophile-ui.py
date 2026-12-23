@@ -258,11 +258,40 @@ def tune_remote(diretta: bool) -> str | None:
     return pick
 
 
+TUNE_BIN = Path(os.environ.get("AUI_TUNE_BIN", "/opt/tune/tune-server"))
+_TUNE_VER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
+_bin_cache: dict = {}
+
+
+def tune_binary_version() -> str | None:
+    """Version reported by the installed binary (`tune-server --version`), or None.
+    Authoritative: it stays right after a manual update, which the wizard's state file cannot see.
+    Cached per binary (mtime+size) so the status poll does not spawn it every time."""
+    try:
+        stt = TUNE_BIN.stat()
+    except OSError:
+        return None
+    key = (stt.st_mtime_ns, stt.st_size)
+    if _bin_cache.get("key") == key:
+        return _bin_cache["ver"]
+    ver = None
+    if TUNE_BIN.is_file() and os.access(TUNE_BIN, os.X_OK):
+        try:
+            r = subprocess.run([str(TUNE_BIN), "--version"], capture_output=True, text=True, timeout=5,
+                               stdin=subprocess.DEVNULL, cwd="/", env={"PATH": "/usr/bin:/bin"})
+            m = _TUNE_VER.search((r.stdout or "") + " " + (r.stderr or "")) if r.returncode == 0 else None
+            ver = m.group(0) if m else None
+        except (OSError, subprocess.SubprocessError):
+            ver = None
+    _bin_cache.update(key=key, ver=ver)
+    return ver
+
+
 def tune_status() -> dict:
     st = tune_state()
-    present = bool(st) or TUNE_UNIT.exists()
+    present = bool(st) or TUNE_UNIT.exists() or TUNE_BIN.exists()
     diretta = st.get("TUNE_DIRETTA") == "1" if st else TUNE_DIRETTA_DROPIN.exists()
-    installed = st.get("TUNE_VERSION") or None
+    installed = tune_binary_version() or st.get("TUNE_VERSION") or None
     latest = tune_remote(diretta)
     return {"name": "tune", "label": "Tune Server" + (" (Diretta build)" if diretta else ""), "dir": None,
             "installed": installed, "latest": latest, "present": present,
@@ -822,6 +851,69 @@ def net_steps(cfg: dict, mtu):
               "--unattended", "--answers", str(f)])]
 
 
+UI_INSTALL_DIR = Path(os.environ.get("AUI_LIB_DIR", "/usr/local/lib/audiophile-ui"))
+UI_UNIT_DIR = Path(os.environ.get("AUI_UNIT_DIR", "/etc/systemd/system"))
+SYSTEMCTL, SYSTEMD_RUN = "systemctl", "systemd-run"
+UI_UNITS = ("audiophile-ui.socket", "audiophile-ui.service", "audiophile-ui-autooff.service")
+
+
+def _install_file(src: Path, dst: Path, mode: int) -> bool:
+    """Atomically copy src over dst (mode set); True if the content changed."""
+    new = src.read_bytes()
+    try:
+        if dst.read_bytes() == new:
+            return False
+    except OSError:
+        pass
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(new)
+    os.chmod(tmp, mode)
+    os.replace(tmp, dst)
+    return True
+
+
+def redeploy_ui(directory: str):
+    """Step run after `git pull` of this repo: the web interface runs from an INSTALLED copy
+    (/usr/local/lib/audiophile-ui), so a pull alone changes nothing the user sees. Copy the new
+    files over it, then restart the service a few seconds later (this very process is serving
+    the job); the socket brings it back with the new code on the next request."""
+    def run(log):
+        src = Path(directory) / "web-ui"
+        ui = src / "audiophile-ui.py"
+        if not ui.is_file():
+            log.write("web-ui/audiophile-ui.py not found in the repository — nothing to redeploy.\n")
+            return 1
+        try:
+            compile(ui.read_text(), str(ui), "exec")          # never install a file that does not even parse
+        except (SyntaxError, ValueError) as e:
+            log.write(f"The new web interface does not compile ({e}) — keeping the installed one.\n")
+            return 1
+        changed = _install_file(ui, UI_INSTALL_DIR / "audiophile-ui.py", 0o755)
+        ex = Path(directory) / "extras" / "answers-example.env"
+        if ex.is_file():
+            changed = _install_file(ex, UI_INSTALL_DIR / "answers-example.env", 0o644) or changed
+        units = False
+        for u in UI_UNITS:
+            if (src / u).is_file():
+                units = _install_file(src / u, UI_UNIT_DIR / u, 0o644) or units
+        if not (changed or units):
+            log.write("The installed web interface is already up to date.\n")
+            return 0
+        if units:
+            subprocess.run([SYSTEMCTL, "daemon-reload"], stdout=log, stderr=subprocess.STDOUT)
+        log.write("Web interface updated. It restarts in a few seconds — then reload this page (Ctrl+F5).\n")
+        r = subprocess.run([SYSTEMD_RUN, "--quiet", "--on-active=4", "--unit=audiophile-ui-restart",
+                            SYSTEMCTL, "stop", "audiophile-ui.service"], stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode != 0:
+            log.write("Could not schedule the restart: run  sudo systemctl stop audiophile-ui.service  and reload the page.\n")
+        return 0
+
+    return run
+
+
 def plan_steps(name: str, cfg: dict):
     """Return [(description, argv)] for the update of `name`, or raise ValueError."""
     if name == "tune":
@@ -849,6 +941,8 @@ def plan_steps(name: str, cfg: dict):
         if sdk:     # upstream picks its SDK with `sort -V`, which mis-ranks the 0_* naming
             prefix = f"DIRETTA_SDK_PATH={q(str(Path(pwd.getpwnam(user).pw_dir) / sdk[-1]))} " + prefix
     steps = [("git pull", as_user(pull_cmd))]
+    if name == "self":
+        steps.append(("redeploy the installed web interface", redeploy_ui(directory)))
     if name == "drup":
         steps += [
             ("stop service", ["systemctl", "stop", c["service"]]),
