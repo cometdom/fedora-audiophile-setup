@@ -1,0 +1,15 @@
+[Unit]
+Description=Audiophile setup web UI (on demand, exits when idle)
+Requires=audiophile-ui.socket
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/audiophile-ui/audiophile-ui.py
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# Idle exit is handled by the program itself (AUI_IDLE_EXIT, default 300 s);
+# the socket re-activates it on the next request.

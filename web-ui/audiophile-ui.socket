@@ -1,0 +1,10 @@
+[Unit]
+Description=Audiophile setup web UI (socket)
+
+[Socket]
+ListenStream=8090
+BindIPv6Only=both
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

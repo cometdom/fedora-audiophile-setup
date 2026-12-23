@@ -6,6 +6,7 @@ Project documentation, English-first.
 
 - **[Newbie walkthrough](newbie-walkthrough.md)** — start here if you've never installed Linux before. Takes you from an empty mini-PC to a fully tuned audiophile host, hand-holding every step (BIOS, USB stick, Anaconda installer, SSH, SDK download, running the wizard, first listening test).
 - [Fedora 43 minimal install (custom)](fedora-43-minimal-install.md) — terser reference for the install phase, oriented at users who already know their way around a Linux installer.
+- [Web UI (optional)](web-ui.md) — update checker/applier for DRUP, slim2Diretta and this repo.
 - [Post-install tuning reference](post-install-tuning.md) — what the wizard does, module by module, and why each tweak matters.
 - [Design notes](design-notes.md) — architectural decisions and conventions. Read this before adding a new module.
 - [Diretta NIC toggle (bridge ⇄ independent)](diretta-net-toggle.md) — companion tool to temporarily bridge the two NICs so the Diretta target is reachable from the LAN (e.g. to check its firmware) without recabling, then switch back. systemd-networkd only. (**Français :** [bascule NIC Diretta](../fr/diretta-net-toggle.md))
