@@ -374,7 +374,8 @@ class SetupRun:
             st["status"] = "interrupted"      # service restarted / machine rebooted
             self._save(status="interrupted")
         st["running"] = self.running
-        st["autooff"] = (STATE_DIR / AUTOOFF_FLAG).exists() and setup_mode_open()
+        st["setup_mode"] = setup_mode_open()
+        st["autooff"] = (STATE_DIR / AUTOOFF_FLAG).exists() and st["setup_mode"]
         st["end"] = self.base + len(self.buf)
         return st
 
@@ -499,6 +500,31 @@ def run_power(action: str) -> None:
     """Replaced in tests. Delayed so the HTTP answer reaches the browser first."""
     time.sleep(1.5)
     subprocess.run(["systemctl", POWER_ACTIONS[action]], stdin=subprocess.DEVNULL, check=False)
+
+
+def keep_persistent() -> str:
+    """Setup mode -> persistent mode: from now on the UI needs the access token and
+    no longer switches itself off. Returns the token (generated if missing)."""
+    token = load_token()
+    if not token:
+        token = os.urandom(24).hex()
+        CONF_DIR.mkdir(parents=True, exist_ok=True)
+        fd = os.open(CONF_DIR / "token", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(token)
+    conf = CONF_DIR / "components.env"
+    try:
+        lines = [l for l in conf.read_text().splitlines() if not l.startswith("AUTH=")]
+    except OSError:
+        lines = []
+    lines.append("AUTH=token")
+    tmp = conf.with_name("components.env.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, conf)
+    (STATE_DIR / AUTOOFF_FLAG).unlink(missing_ok=True)
+    return token
 
 
 def mark_autooff() -> None:
@@ -907,7 +933,9 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
      <button class="btn" id="send">Send</button><button class="btn ghost" id="enter" title="Accept the default (just press Enter)">Enter</button></div>
    </div>
    <div class="banner ok" id="bok" hidden><svg class="i"><use href="#i-check"/></svg><div><h3 id="bokt">Setup finished</h3><p id="bokp"></p>
-     <div class="row"><button class="btn primary" id="b-reboot">Reboot now</button><button class="btn" id="offnow" hidden>Switch this web page off</button></div></div></div>
+     <div class="row"><button class="btn primary" id="b-reboot">Reboot now</button><button class="btn" id="offnow" hidden>Switch this web page off</button></div>
+     <label class="sw" id="keeprow" hidden style="align-items:flex-start;margin-top:10px"><input type="checkbox" id="keep"><i style="margin-top:2px"></i><span><b>Keep this page available</b> <span class="muted small">— after the reboot too, protected by an access code (handy for updates later)</span></span></label>
+     <p id="keptbox" hidden>Done. Your access code is <code id="keptcode"></code> — write it down. You will be asked for it next time; you can also read it on the PC with <code>sudo cat /etc/audiophile-ui/token</code>.</p></div></div>
    <div class="banner bad" id="bsdk" hidden><svg class="i"><use href="#i-info"/></svg><div><h3>The Diretta Host SDK is missing</h3><p>Use the <b>Diretta Host SDK</b> card at the top of this page to download it, then start the setup again — finished steps are skipped.</p></div></div>
    <div class="banner bad" id="bbad" hidden><svg class="i"><use href="#i-alert"/></svg><div><h3>The setup stopped with an error</h3><p>Nothing is lost: fix the cause below (or send the log to support), then start again — finished steps are skipped.</p>
      <div class="row"><button class="btn" id="copy"><svg class="i"><use href="#i-copy"/></svg>Copy the log</button></div></div></div>
@@ -947,7 +975,7 @@ async function power(action,force){
  if(!r.ok){alert(j.error||'refused');return}
  clearTimeout(pollT);
  if(action=='poweroff'){overlay('Shutting down','You can close this tab. Switch the machine back on with its power button.',false);return}
- overlay('Rebooting…','This page reconnects by itself. If the setup was already finished, the web page stays switched off after the reboot — that is expected.',true);
+ overlay('Rebooting…','This page reconnects by itself. If the setup was already finished, the web page stays switched off after the reboot — that is expected (to reopen it later: sudo ./setup.sh --web).',true);
  let down=false;const t=setInterval(async()=>{try{const x=await fetch('/',{cache:'no-store'});if(x.ok&&down){clearInterval(t);location.reload()}}catch(e){down=true}},3000)}
 $('reboot').onclick=()=>{if(confirm('Reboot the machine now?'))power('reboot')};
 $('poweroff').onclick=()=>{if(confirm('Shut the machine down now? You will need to press its power button to start it again.'))power('poweroff')};
@@ -1017,6 +1045,10 @@ const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';poll
 $('send').onclick=()=>send($('ans').value);$('enter').onclick=()=>send('');$('yes').onclick=()=>send('y');$('no').onclick=()=>send('n');
 $('ans').onkeydown=e=>{if(e.key=='Enter')send($('ans').value)};
 $('stop').onclick=()=>{if(confirm('Interrupt the setup? You can start it again later; finished steps are skipped safely.'))post('/api/setup/interrupt')};
+let keptCode='';
+$('keep').onchange=async()=>{const c=$('keep');if(!c.checked)return;c.disabled=true;
+ try{const r=await post('/api/keep');const j=await r.json();if(!r.ok)throw new Error(j.error||'failed');keptCode=j.token;$('keptcode').textContent=keptCode;$('keptbox').hidden=false;$('keeprow').hidden=true;$('offnow').hidden=true}
+ catch(e){c.checked=false;c.disabled=false;alert('Could not keep the page: '+e.message)}};
 $('offnow').onclick=async()=>{if(!confirm('Switch the web interface off now? Re-enable it later with: sudo ./setup.sh --web'))return;await post('/api/shutdown');overlay('Web interface switched off','You can close this tab.',false)};
 $('copy').onclick=async()=>{const txt=$('term').innerText;try{await navigator.clipboard.writeText(txt)}catch(e){const a=document.createElement('textarea');a.value=txt;document.body.append(a);a.select();document.execCommand('copy');a.remove()}$('copy').lastChild.textContent='Copied ✓'};
 const LABEL={running:['run','Running'],done:['ok','Finished'],failed:['bad','Failed'],interrupted:['idle','Interrupted']};
@@ -1032,7 +1064,7 @@ async function poll(){clearTimeout(pollT);let again=true;
    $('ask').hidden=!asking;if(asking){$('askq').textContent=partial.trim();$('yn').hidden=!yn}
    const noSdk=ended&&s.status=='failed'&&/Diretta SDK not found/.test($('term').textContent);$('bsdk').hidden=!noSdk;$('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed'&&!noSdk);
    if(ended&&s.status=='done'){$('bokp').textContent=s.dry_run?'This was a preview: nothing was changed.':'Reboot to start on the real-time kernel.';
-    $('b-reboot').hidden=!!s.dry_run;$('offnow').hidden=!s.autooff}
+    $('b-reboot').hidden=!!s.dry_run;$('offnow').hidden=!s.autooff;$('keeprow').hidden=!(s.setup_mode&&!s.dry_run&&!keptCode);$('keptbox').hidden=!keptCode}
    again=s.running}
  }catch(e){if(e.message=='auth')return;$('pilltxt').textContent='Reconnecting…';$('pill').className='pill idle'}
  pollT=setTimeout(poll,again?1000:4000)}
@@ -1216,7 +1248,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not JOB.start("sdk", steps):
                 return self._json(409, {"error": "another job is already running"})
             return self._json(202, {"started": entry["name"]})
-        if path.startswith("/api/setup/") or path in ("/api/shutdown", "/api/power"):
+        if path.startswith("/api/setup/") or path in ("/api/shutdown", "/api/power", "/api/keep"):
             return self._setup_post(path)
         m = re.fullmatch(r"/api/update/(drup|s2d|self)", path)
         if not m:
@@ -1267,6 +1299,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self._json(202, {"ok": True, "action": action})
                 threading.Thread(target=run_power, args=(action,), daemon=True).start()
                 return
+            if path == "/api/keep":
+                if not setup_mode_open():
+                    return self._json(400, {"error": "only in setup mode"})
+                token = keep_persistent()
+                cookie = f"{COOKIE}={session_value(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400"
+                return self._json(200, {"ok": True, "token": token}, extra=[("Set-Cookie", cookie)])
             if path == "/api/shutdown":
                 if not setup_mode_open():
                     return self._json(400, {"error": "only in setup mode"})

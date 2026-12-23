@@ -17,6 +17,8 @@ sudo ./setup.sh
 
 Interactively it first asks **web browser or terminal?**. Pick the browser: the wizard prints an address (`http://<host-ip>:8090/`) — no password in this mode — then you continue from another device on your network. Shortcuts: `sudo ./setup.sh --web` (browser) and `sudo ./setup.sh --cli` (terminal, no question). The question is skipped with `--unattended`, `--only` or `--dry-run`, so the Tune OS / kickstart integrations are unaffected.
 
+When the setup finishes, the page offers a **Keep this page available** switch. Turn it on and the page switches to persistent mode on the spot: it stays available after the reboot, protected by an access code that is shown once (and stored in `/etc/audiophile-ui/token`). Leave it off and the page closes by itself, as described below.
+
 On an already-set-up host the **Updates** screen can also be installed by module `15-web-ui` (asked at the end of the wizard, default **N**).
 
 ## Diretta Host SDK

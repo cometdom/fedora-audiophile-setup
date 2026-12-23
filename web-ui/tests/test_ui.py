@@ -374,6 +374,21 @@ class Http(unittest.TestCase):
         (aui.CONF_DIR / "components.env").write_text("USER_NAME=nobody-xyz\n")        # back to token mode
         self.assertEqual(self.req("/api/status")[0], 401)
         self.assertEqual(self.req("/api/shutdown", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 400)  # only in setup mode
+        # "keep this page": setup mode -> persistent mode, token required from then on
+        (aui.CONF_DIR / "components.env").write_text("USER_NAME=nobody-xyz\nAUTH=none\n")
+        aui.STATE_DIR.mkdir(parents=True, exist_ok=True); (aui.STATE_DIR / "autooff").write_text("1")
+        self.assertEqual(self.req("/api/keep", "POST", {}, {})[0], 403)                  # needs X-AUI
+        c, body, hd = self.req("/api/keep", "POST", {}, {"X-AUI": "1"})
+        self.assertEqual(c, 200); self.assertEqual(json.loads(body)["token"], "s3cret")
+        self.assertIn("HttpOnly", hd["Set-Cookie"])
+        conf = (aui.CONF_DIR / "components.env").read_text()
+        self.assertIn("AUTH=token", conf); self.assertNotIn("AUTH=none", conf); self.assertIn("USER_NAME=nobody-xyz", conf)
+        self.assertEqual(oct((aui.CONF_DIR / "components.env").stat().st_mode & 0o777), "0o600")
+        self.assertFalse((aui.STATE_DIR / "autooff").exists())
+        self.assertEqual(self.req("/api/status")[0], 401)                                 # now needs the token
+        c, body, _ = self.req("/api/setup/status", headers={"Cookie": hd["Set-Cookie"].split(";")[0]})
+        self.assertEqual(c, 200); self.assertFalse(json.loads(body)["setup_mode"])
+        self.assertEqual(self.req("/api/keep", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 400)  # only in setup mode
         # power: needs auth + header, validates the action, refuses while a run is live
         calls = []; aui.run_power = lambda a: calls.append(a)
         self.assertEqual(self.req("/api/power", "POST", {"action": "reboot"}, {"X-AUI": "1"})[0], 401)

@@ -17,6 +17,8 @@ sudo ./setup.sh
 
 En mode interactif, l'assistant demande d'abord **navigateur web ou terminal ?**. Choisissez le navigateur : l'assistant affiche une adresse (`http://<ip-de-l-hôte>:8090/`) — sans mot de passe dans ce mode — puis vous poursuivez depuis un autre appareil de votre réseau. Raccourcis : `sudo ./setup.sh --web` (navigateur) et `sudo ./setup.sh --cli` (terminal, sans question). La question est ignorée avec `--unattended`, `--only` ou `--dry-run`, donc les intégrations Tune OS / kickstart ne sont pas affectées.
 
+Quand l'installation se termine, la page propose un interrupteur **Keep this page available**. Activez-le : la page passe immédiatement en mode persistant, reste disponible après le redémarrage et est protégée par un code d'accès affiché une seule fois (et stocké dans `/etc/audiophile-ui/token`). Laissé désactivé, la page se ferme d'elle-même, comme décrit plus bas.
+
 Sur un hôte déjà installé, l'écran **Updates** peut aussi être installé par le module `15-web-ui` (proposé en fin d'assistant, **N** par défaut).
 
 ## SDK Diretta Host
