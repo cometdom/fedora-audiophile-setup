@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# fedora-audiophile-setup — Interactive wizard that turns a clean Fedora 43
+# fedora-audiophile-setup — Interactive wizard that turns a clean Fedora 43-45
 # minimal install into a tuned audiophile playback host.
 #
 # See README.md and docs/en/ for details. Run with --help for usage.
@@ -54,7 +54,7 @@ fi
 
 if [[ "$SHOW_HELP" -eq 1 ]]; then
     cat <<EOF
-fedora-audiophile-setup — interactive audiophile tuning wizard for Fedora 43.
+fedora-audiophile-setup — interactive audiophile tuning wizard for Fedora 43-45.
 
 Usage:
   sudo ./setup.sh                       Show an interactive numbered menu

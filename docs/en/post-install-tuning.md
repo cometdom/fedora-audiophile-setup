@@ -10,7 +10,7 @@ The modules in `modules/` are numbered (`00-` through `99-`) and executed in tha
 
 | # | Module | What it does | Status |
 |---|--------|--------------|--------|
-| 00 | preflight | Verify Fedora 43/44, x86_64, Secure Boot off, IPv6 on; auto-install curl/mokutil/grubby/dnf-plugins-core | Done |
+| 00 | preflight | Verify Fedora 43/44/45, x86_64, Secure Boot off, IPv6 on; auto-install curl/mokutil/grubby/dnf-plugins-core | Done |
 | 01 | kernel-rt | Install PREEMPT_RT kernel from `@kernel-vanilla/stable` COPR, verify RT by content, set it as the default GRUB entry | Done |
 | 02 | system-tuning | Run the DRUP `diretta-renderer-tuner` (`apply`) for isolcpus/IRQ/slice/governor | Done |
 | 03 | network-stack | Optional MAC-based NIC rename (`eth-lan`, `eth-diretta`); then keep NetworkManager (tuned) or switch to systemd-networkd | Done |
@@ -32,7 +32,7 @@ The authoritative, always-current description of each module is the header comme
 
 ### 00 — preflight
 
-Hard pre-conditions, all blocking: distribution is Fedora 43 or 44, architecture is x86_64, Secure Boot is OFF (the vanilla kernel-rt can't be signed), IPv6 is enabled (the Diretta protocol requires it). As a safety net it also installs the small CLI tools the wizard itself needs (`curl`, `mokutil`, `grubby`, `dnf-plugins-core`) if they're missing.
+Hard pre-conditions, all blocking: distribution is Fedora 43, 44 or 45, architecture is x86_64, Secure Boot is OFF (the vanilla kernel-rt can't be signed), IPv6 is enabled (the Diretta protocol requires it). As a safety net it also installs the small CLI tools the wizard itself needs (`curl`, `mokutil`, `grubby`, `dnf-plugins-core`) if they're missing.
 
 ### 01 — kernel-rt
 
