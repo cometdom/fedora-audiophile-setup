@@ -17,6 +17,17 @@ Interactively it first asks **web browser or terminal?**. Pick the browser: the 
 
 On an already-set-up host the **Updates** screen can also be installed by module `15-web-ui` (asked at the end of the wizard, default **N**).
 
+## Diretta Host SDK
+
+DirettaRendererUPnP and slim2Diretta are built against the **Diretta Host SDK**, which this repository cannot bundle (licence: not for redistribution). The Setup screen has a *Diretta Host SDK* card that downloads it for you from Diretta's own published list (`https://preview.diretta.link/checkdl.json`), so there is nothing to copy over SSH:
+
+- It shows whether an SDK is already in your home folder, and which one Diretta currently offers.
+- **You must tick the box accepting the Diretta Host SDK Terms** (the card links to them) before *Download* is enabled — the server also refuses the request without an explicit acceptance, and records it in the job log. It is never accepted on your behalf.
+- Only the advertised shape of the list is trusted (`DirettaHostSDK_<n>_<n>_<n>.tar.zst` under the Diretta host); the archive is extracted as your unprivileged user, and refused if any member escapes a `DirettaHostSDK_*` top directory.
+- This is Diretta's **preview** channel: it may be unstable, and commercial hardware needs a paid licence — read their terms.
+
+If the list is unreachable (offline), the card says so; copy the SDK into your home folder yourself, as before (`tar --zstd -xf DirettaHostSDK_*.tar.zst`).
+
 ## Reboot and shut down
 
 Two buttons at the top of every screen (with a confirmation). They are refused while a setup run or an update is live, and warn first if an audio stream is running. After **Reboot** the page waits for the machine and reloads by itself — unless the setup was already finished, in which case the web page has closed itself, as designed.

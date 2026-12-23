@@ -193,6 +193,49 @@ def render_answers(answers: dict) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+SDK_BASE = os.environ.get("AUI_SDK_BASE", "https://preview.diretta.link/")
+SDK_TERMS_URL = "https://help.diretta.link/en/support/solutions/articles/73000661107-diretta-host-sdk"
+_SDK_NAME = re.compile(r"^DirettaHostSDK_(\d+)_(\d+)_(\d+)$")
+_SDK_FILE = re.compile(r"^DirettaHostSDK_[0-9_]+\.tar\.zst$")
+_SDK_PATH = re.compile(r"^[A-Za-z0-9_-]+/DirettaHostSDK_[0-9_]+\.tar\.zst$")
+
+
+def pick_sdk(entries, base: str = SDK_BASE):
+    """Newest DirettaHostSDK entry of Diretta's published checkdl.json, or None.
+    Only the advertised shape is accepted: anything else is ignored."""
+    best = None
+    for e in entries if isinstance(entries, list) else []:
+        if not isinstance(e, dict):
+            continue
+        name, url, fn = e.get("name", ""), e.get("url", ""), e.get("filename", "")
+        m = _SDK_NAME.match(name) if isinstance(name, str) else None
+        if not (m and isinstance(url, str) and _SDK_PATH.match(url) and isinstance(fn, str) and _SDK_FILE.match(fn)):
+            continue
+        ver = tuple(int(x) for x in m.groups())
+        if best is None or ver > best[0]:
+            best = (ver, {"name": name, "filename": fn, "url": base + url})
+    return best[1] if best else None
+
+
+def safe_sdk_members(names) -> bool:
+    """Every archive member must live under a DirettaHostSDK_* top directory."""
+    names = list(names)
+    if not names:
+        return False
+    for n in names:
+        parts = n.split("/")
+        if n.startswith("/") or ".." in parts or not parts[0].startswith("DirettaHostSDK_"):
+            return False
+    return True
+
+
+def sdk_installed(home: str) -> list[str]:
+    try:
+        return sorted(p.name for p in Path(home).glob("DirettaHostSDK_*") if p.is_dir())
+    except OSError:
+        return []
+
+
 def alsa_running(proc_root: str = "/proc/asound") -> bool:
     try:
         for p in Path(proc_root).glob("card*/pcm*p/sub*/status"):
@@ -236,9 +279,12 @@ class Job:
             for desc, argv in steps:
                 log.write(f"\n$ {desc}\n")
                 try:
-                    p = subprocess.run(argv, stdout=log, stderr=subprocess.STDOUT,
-                                       stdin=subprocess.DEVNULL)
-                    rc = p.returncode
+                    if callable(argv):
+                        rc = argv(log)
+                    else:
+                        p = subprocess.run(argv, stdout=log, stderr=subprocess.STDOUT,
+                                           stdin=subprocess.DEVNULL)
+                        rc = p.returncode
                 except OSError as e:
                     log.write(f"cannot run: {e}\n")
                     rc = 127
@@ -500,6 +546,73 @@ def component_status(name: str, cfg: dict) -> dict:
     }
 
 
+def _as_user(user: str, argv: list) -> list:
+    return ["runuser", "-u", user, "--"] + argv if os.geteuid() == 0 else argv
+
+
+def sdk_remote() -> dict | None:
+    hit = _tag_cache.get("sdk-index")
+    if hit and time.time() - hit[0] < TAG_CACHE_SECONDS:
+        return hit[1]
+    pick = None
+    try:
+        import urllib.request
+        with urllib.request.urlopen(SDK_BASE + "checkdl.json", timeout=8) as r:
+            pick = pick_sdk(json.loads(r.read(200_000)), SDK_BASE)
+    except Exception:       # offline, bad JSON, TLS...: "unknown", never an error page
+        pick = None
+    _tag_cache["sdk-index"] = (time.time(), pick)
+    return pick
+
+
+def sdk_steps(cfg: dict, entry: dict, client: str):
+    """[(desc, callable(log)->rc)] — download as root into the user's home,
+    check the archive layout, extract as the unprivileged user."""
+    user = cfg.get("USER_NAME", "")
+    try:
+        pw = pwd.getpwnam(user)
+    except KeyError:
+        raise ValueError("configured user does not exist") from None
+    home, fn = pw.pw_dir, entry["filename"]
+    target = Path(home) / fn
+
+    def download(log):
+        import urllib.request
+        log.write(f"User accepted the Diretta Host SDK Terms via the web UI ({client}, {time.ctime()}).\n")
+        log.write(f"Downloading {entry['url']}\n")
+        tmp = target.with_suffix(".part")
+        done = 0
+        with urllib.request.urlopen(entry["url"], timeout=60) as r, open(tmp, "wb") as f:
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                done += len(chunk)
+                if done > 600 * 1024 * 1024:
+                    log.write("Refusing: archive larger than 600 MB.\n")
+                    return 1
+                f.write(chunk)
+        os.replace(tmp, target)
+        os.chown(target, pw.pw_uid, pw.pw_gid)
+        log.write(f"Saved {target} ({done} bytes)\n")
+        return 0
+
+    def extract(log):
+        listing = subprocess.run(_as_user(user, ["tar", "-tf", str(target)]), capture_output=True, text=True)
+        if listing.returncode != 0:
+            log.write("Cannot read the archive: " + listing.stderr[-500:] + "\n")
+            return 1
+        if not safe_sdk_members(listing.stdout.splitlines()):
+            log.write("Unexpected archive layout — refusing to extract.\n")
+            return 1
+        r = subprocess.run(_as_user(user, ["tar", "-xf", str(target), "-C", home]), stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode == 0:
+            log.write("Extracted. Installed: " + ", ".join(sdk_installed(home)) + "\n")
+        return r.returncode
+
+    return [("download SDK", download), ("extract SDK", extract)]
+
+
 def plan_steps(name: str, cfg: dict):
     """Return [(description, argv)] for the update of `name`, or raise ValueError."""
     c = COMPONENTS[name]
@@ -701,6 +814,19 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
 <div id="app" hidden>
 <section id="setup">
  <div id="setup-start">
+  <div class="card" id="sdkcard">
+   <div class="row" style="justify-content:space-between">
+    <div><b>Diretta Host SDK</b><div class="muted small">Needed to build DirettaRendererUPnP and slim2Diretta. Skip it if you will not use them.</div></div>
+    <span id="sdk-pill" class="pill idle"><span class="dot"></span><span id="sdk-pilltxt">…</span></span></div>
+   <div id="sdk-ask" hidden>
+    <p class="small muted" id="sdk-info" style="margin:.7rem 0 .4rem"></p>
+    <label class="sw" style="align-items:flex-start"><input type="checkbox" id="sdk-ok"><i style="margin-top:2px"></i>
+     <span class="small">I have read and accept the <a id="sdk-terms" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Diretta Host SDK Terms</a>. The SDK is a preview, not for redistribution, and commercial hardware needs a paid licence.</span></label>
+    <div class="row" style="margin-top:12px"><button class="btn" id="sdk-go" disabled>Download the SDK</button></div>
+   </div>
+   <p id="sdk-offline" class="small muted" hidden style="margin:.7rem 0 0">Diretta's download list could not be reached. Check the network, or copy the SDK to your home folder yourself.</p>
+   <div class="term" id="sdk-log" hidden style="min-height:3rem;max-height:9rem"></div>
+  </div>
   <div class="card hero">
    <h1>Set this machine up for audio</h1>
    <p>Installs a real-time kernel and tunes the system for the lowest jitter. You can follow everything from this page.</p>
@@ -808,6 +934,19 @@ $('start').onclick=async()=>{$('serr').textContent='';const mode=document.queryS
  if(!r.ok){$('serr').textContent=(await r.json()).error;return}
  resetTerm();sessionStorage.removeItem('aui_dismissed');showRun();poll()};
 
+/* ---------- Diretta SDK ---------- */
+async function loadSdk(){let s;try{s=await(await api('/api/sdk')).json()}catch(e){return}
+ const inst=s.installed||[],av=s.available,have=!!av&&inst.some(n=>n.startsWith(av.name));
+ $('sdk-pill').className='pill '+(inst.length?'ok':'idle');$('sdk-pilltxt').textContent=inst.length?'Found: '+inst[inst.length-1]:'Not installed';
+ $('sdk-terms').href=s.terms_url;$('sdk-ask').hidden=!av||have;$('sdk-offline').hidden=!!av||inst.length>0;
+ if(av)$('sdk-info').textContent=(inst.length?'A newer ':'')+'SDK is available: '+av.name+' — preview channel ('+s.source+'), may be unstable.';
+ $('sdk-go').disabled=!$('sdk-ok').checked}
+$('sdk-ok').onchange=()=>{$('sdk-go').disabled=!$('sdk-ok').checked};
+$('sdk-go').onclick=async()=>{const r=await post('/api/sdk/download',{accept:$('sdk-ok').checked});if(!r.ok){alert((await r.json()).error);return}
+ $('sdk-go').disabled=true;pollSdk()};
+async function pollSdk(){const j=await(await api('/api/job')).json();$('sdk-log').hidden=false;$('sdk-log').textContent=(j.log||'').slice(-1500);
+ if(j.running)setTimeout(pollSdk,1500);else{$('sdk-ok').checked=false;loadSdk()}}
+
 /* ---------- Setup: run view ---------- */
 let partial='',total=0,cur=0,curName='',nLines=0;
 function resetTerm(){offset=0;partial='';total=0;cur=0;curName='';nLines=0;$('term').replaceChildren();progress()}
@@ -850,7 +989,7 @@ async function poll(){clearTimeout(pollT);let again=true;
    again=s.running}
  }catch(e){if(e.message=='auth')return;$('pilltxt').textContent='Reconnecting…';$('pill').className='pill idle'}
  pollT=setTimeout(poll,again?1000:4000)}
-async function initSetup(){await loadCatalog();
+async function initSetup(){await loadCatalog();loadSdk();
  const s=await(await api('/api/setup/status')).json();lastStarted=s.started||'';
  if(s.status){resetTerm();const t=await(await api('/api/setup/log?offset=0')).json();feed(t.text);offset=t.offset;if(s.running||!dismissed())showRun()}
  poll()}
@@ -959,6 +1098,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except OSError:
                 cat = []
             return self._json(200, {"options": cat})
+        if path == "/api/sdk":
+            cfg = load_config()
+            try:
+                home = pwd.getpwnam(cfg.get("USER_NAME", "")).pw_dir
+            except KeyError:
+                home = ""
+            return self._json(200, {"installed": sdk_installed(home) if home else [], "available": sdk_remote(),
+                                    "terms_url": SDK_TERMS_URL, "source": SDK_BASE})
         if path == "/api/setup/status":
             return self._json(200, SETUP.status())
         if path == "/api/setup/log":
@@ -995,6 +1142,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(401, {"error": "invalid token"})
         if not self._authed():
             return self._json(401, {"error": "auth required"})
+        if path == "/api/sdk/download":
+            body = self._body()
+            if body.get("accept") is not True:
+                return self._json(400, {"error": "You must accept the Diretta Host SDK Terms first."})
+            if SETUP.running:
+                return self._json(409, {"error": "a setup run is in progress"})
+            entry = sdk_remote()
+            if not entry:
+                return self._json(502, {"error": "Could not read Diretta's download list (offline?)."})
+            try:
+                steps = sdk_steps(load_config(), entry, self.client_address[0])
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            if not JOB.start("sdk", steps):
+                return self._json(409, {"error": "another job is already running"})
+            return self._json(202, {"started": entry["name"]})
         if path.startswith("/api/setup/") or path in ("/api/shutdown", "/api/power"):
             return self._setup_post(path)
         m = re.fullmatch(r"/api/update/(drup|s2d|self)", path)

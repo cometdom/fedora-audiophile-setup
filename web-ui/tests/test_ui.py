@@ -1,4 +1,4 @@
-import getpass, importlib.util, json, os, tempfile, threading, time, unittest, urllib.request, urllib.error
+import getpass, http.server, importlib.util, io, json, os, shutil, subprocess, tempfile, threading, time, types, unittest, urllib.request, urllib.error
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("aui", Path(__file__).resolve().parents[1] / "audiophile-ui.py")
@@ -47,6 +47,80 @@ class Pure(unittest.TestCase):
             self.assertFalse(aui.alsa_running(t))
             (p / "status").write_text("state: RUNNING\nowner_pid: 1\n")
             self.assertTrue(aui.alsa_running(t))
+
+
+class Sdk(unittest.TestCase):
+    INDEX = [
+        {"name": "DirettaAlsaHost_0_160_4", "url": "x/DirettaAlsaHost_0_160_4.tar.xz", "filename": "DirettaAlsaHost_0_160_4.tar.xz"},
+        {"name": "DirettaHostSDK_0_149_2", "url": "a1b2/DirettaHostSDK_0_149_2.tar.zst", "filename": "DirettaHostSDK_0_149_2.tar.zst"},
+        {"name": "DirettaHostSDK_0_160_4", "url": "a1b2/DirettaHostSDK_0_160_4.tar.zst", "filename": "DirettaHostSDK_0_160_4.tar.zst"},
+        {"name": "DirettaHostSDK_0_170_0", "url": "../evil/DirettaHostSDK_0_170_0.tar.zst", "filename": "DirettaHostSDK_0_170_0.tar.zst"},
+        {"name": "DirettaHostSDK_0_171_0", "url": "a1b2/x.tar.zst", "filename": "../x.tar.zst"},
+        "junk", {"name": 5},
+    ]
+
+    def test_pick_sdk_newest_valid_only(self):
+        e = aui.pick_sdk(self.INDEX, "https://h.example/")
+        self.assertEqual(e["name"], "DirettaHostSDK_0_160_4")
+        self.assertEqual(e["url"], "https://h.example/a1b2/DirettaHostSDK_0_160_4.tar.zst")
+        self.assertIsNone(aui.pick_sdk([], "https://h/")); self.assertIsNone(aui.pick_sdk("nope", "https://h/"))
+
+    def test_safe_members(self):
+        self.assertTrue(aui.safe_sdk_members(["DirettaHostSDK_0_1_2/", "DirettaHostSDK_0_1_2/lib/a.a"]))
+        for bad in (["/etc/passwd"], ["DirettaHostSDK_0_1_2/../../x"], ["other/a"], [], ["../DirettaHostSDK_0_1_2/a"]):
+            self.assertFalse(aui.safe_sdk_members(bad), bad)
+
+    def _serve(self, root):
+        h = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=root, **k)
+        h.log_message = lambda *a: None
+        class Q(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a): pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), lambda *a, **k: Q(*a, directory=root, **k))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
+    def test_download_and_extract_end_to_end(self):
+        with tempfile.TemporaryDirectory() as t:
+            root, home = Path(t, "www"), Path(t, "home"); (root / "a1b2").mkdir(parents=True); home.mkdir()
+            src = Path(t, "src", "DirettaHostSDK_0_160_4", "lib"); src.mkdir(parents=True); (src / "libDirettaHost_x64-linux-15v3.a").write_text("fake")
+            subprocess.run(["tar", "--zstd", "-cf", str(root / "a1b2" / "DirettaHostSDK_0_160_4.tar.zst"), "-C", str(Path(t, "src")), "DirettaHostSDK_0_160_4"], check=True)
+            (root / "checkdl.json").write_text(json.dumps([{"name": "DirettaHostSDK_0_160_4", "url": "a1b2/DirettaHostSDK_0_160_4.tar.zst", "filename": "DirettaHostSDK_0_160_4.tar.zst"}]))
+            srv = self._serve(str(root))
+            old = (aui.SDK_BASE, aui.pwd, dict(aui._tag_cache)); aui._tag_cache.clear()
+            aui.SDK_BASE = f"http://127.0.0.1:{srv.server_address[1]}/"
+            aui.pwd = types.SimpleNamespace(getpwnam=lambda u: types.SimpleNamespace(pw_dir=str(home), pw_uid=os.getuid(), pw_gid=os.getgid()))
+            try:
+                entry = aui.sdk_remote()
+                self.assertEqual(entry["name"], "DirettaHostSDK_0_160_4")
+                self.assertEqual(aui.sdk_installed(str(home)), [])
+                log = tempfile.TemporaryFile("w+")
+                for _, fn in aui.sdk_steps({"USER_NAME": "u"}, entry, "10.0.0.9"):
+                    self.assertEqual(fn(log), 0)
+                log.seek(0); out = log.read()
+                self.assertEqual(aui.sdk_installed(str(home)), ["DirettaHostSDK_0_160_4"])
+                self.assertTrue((home / "DirettaHostSDK_0_160_4" / "lib" / "libDirettaHost_x64-linux-15v3.a").exists())
+                self.assertIn("accepted the Diretta Host SDK Terms", out)
+            finally:
+                srv.shutdown(); aui.SDK_BASE, aui.pwd = old[0], old[1]; aui._tag_cache.clear(); aui._tag_cache.update(old[2])
+
+    @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
+    def test_hostile_archive_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t, "home"); home.mkdir(); bad = Path(t, "DirettaHostSDK_0_1_2.tar.zst")
+            d = Path(t, "w", "other"); d.mkdir(parents=True); (d / "evil").write_text("x")
+            subprocess.run(["tar", "--zstd", "-cf", str(bad), "-C", str(Path(t, "w")), "other"], check=True)
+            old = aui.pwd
+            aui.pwd = types.SimpleNamespace(getpwnam=lambda u: types.SimpleNamespace(pw_dir=str(home), pw_uid=os.getuid(), pw_gid=os.getgid()))
+            try:
+                (home / bad.name).write_bytes(bad.read_bytes())
+                log = tempfile.TemporaryFile("w+")
+                steps = aui.sdk_steps({"USER_NAME": "u"}, {"name": "n", "filename": bad.name, "url": "http://x/"}, "c")
+                self.assertEqual(steps[1][1](log), 1)             # extract step refuses
+                log.seek(0); self.assertIn("Unexpected archive layout", log.read())
+                self.assertFalse((home / "other").exists())
+            finally:
+                aui.pwd = old
 
 
 class UnitFile(unittest.TestCase):
@@ -247,6 +321,10 @@ class Http(unittest.TestCase):
         aui.JOB.running = True
         self.assertEqual(self.req("/api/power", "POST", {"action": "reboot", "force": True}, hdr)[0], 409)
         aui.JOB.running = False
+        c, body, _ = self.req("/api/sdk/download", "POST", {}, hdr)
+        self.assertEqual(c, 400); self.assertIn("accept", json.loads(body)["error"].lower())
+        self.assertEqual(self.req("/api/sdk/download", "POST", {"accept": "yes"}, hdr)[0], 400)   # must be literally true
+        self.assertEqual(self.req("/api/sdk", headers={"Cookie": cookie})[0], 200)
         self.assertEqual(self.req("/api/update/evil", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 404)
 
 
