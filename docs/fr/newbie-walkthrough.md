@@ -1,6 +1,6 @@
 <!-- Translated from EN docs v0.1 — last sync: 2026-05-15 -->
 
-# Guide pas à pas pour débutant — Fedora 43/44 + installation audiophile, à partir de zéro
+# Guide pas à pas pour débutant — Fedora 43/44/45 + installation audiophile, à partir de zéro
 
 > 🇬🇧 This page is also available in **[English](../en/newbie-walkthrough.md)** — or as a [PDF](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-en.pdf).
 > 🇫🇷 Version PDF de cette page française : [newbie-walkthrough-fr.pdf](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-fr.pdf).
@@ -90,7 +90,7 @@ Sur votre **ordinateur principal** (pas le PC audio) :
 
 1. Ouvrez https://fedoraproject.org/server/download dans votre navigateur.
 2. Choisissez **Network Install** (netinst) pour **x86_64**.
-3. Enregistrez le fichier. Son nom ressemble à `Fedora-Server-netinst-x86_64-44-*.iso` (ou `-43-` si vous choisissez délibérément Fedora 43 — l'assistant gère les deux).
+3. Enregistrez le fichier. Son nom ressemble à `Fedora-Server-netinst-x86_64-44-*.iso` (ou `-45-` / `-43-` — l'assistant gère 43, 44 et 45).
 
 > Pourquoi netinst et pas l'image Live ? L'image Live installe une quantité de logiciels que vous retireriez ensuite. Le netinst permet de partir d'une base réellement minimale.
 
@@ -512,7 +512,7 @@ Pour quand vous voudrez tout refaire de mémoire :
 
 ```bash
 # === Partie A : à la machine ===
-# (Installer Fedora 43 ou 44 Server netinst, installation minimale — voir §5.)
+# (Installer Fedora 43, 44 ou 45 Server netinst, installation minimale — voir §5.)
 
 # === Partie B : SSH depuis votre ordinateur principal ===
 

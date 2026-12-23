@@ -14,7 +14,7 @@
 # Idempotent: if kernel-rt is installed and the default boot entry already
 # points at its vmlinuz, the module does nothing.
 #
-# Pre-conditions enforced by 00-preflight: Fedora 43/44, x86_64, Secure Boot OFF.
+# Pre-conditions enforced by 00-preflight: Fedora 43/44/45, x86_64, Secure Boot OFF.
 #
 
 set -euo pipefail

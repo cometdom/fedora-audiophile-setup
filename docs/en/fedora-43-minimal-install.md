@@ -1,4 +1,4 @@
-# Fedora 43 or 44 — Minimal Custom Install
+# Fedora 43, 44 or 45 — Minimal Custom Install
 
 > This page has been folded into the full step-by-step guide. The Fedora install
 > phase (BIOS settings, ISO choice, bootable USB, the Anaconda installer screen
@@ -12,7 +12,7 @@ Installing a clean, minimal Fedora base is the **pre-requisite** for running `se
 
 The short version:
 
-- Use the **Fedora 43 or 44 Server netinst** ISO (`Fedora-Server-netinst-x86_64-44-*.iso`, or `-43-`).
+- Use the **Fedora 43, 44 or 45 Server netinst** ISO (`Fedora-Server-netinst-x86_64-44-*.iso`, or `-45-` / `-43-`).
 - In the Anaconda installer, pick **Software Selection → Fedora Custom Operating System** and tick no add-on groups.
 - **Secure Boot must be OFF** in firmware — the realtime kernel cannot be signed.
 - IPv6 must stay enabled (the Diretta protocol requires it).
