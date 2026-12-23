@@ -359,6 +359,7 @@ class Http(unittest.TestCase):
         aui._tag_cache["https://github.com/cometdom/DirettaRendererUPnP.git"] = (1e18, "v9.9.9")
         aui._tag_cache["https://github.com/cometdom/slim2Diretta.git"] = (1e18, "v9.9.9")
         aui._tag_cache["https://github.com/cometdom/fedora-audiophile-setup.git"] = (1e18, "v9.9.9")
+        aui._tag_cache["tune-0"] = aui._tag_cache["tune-1"] = (1e18, "9.9.9")      # never reach the real Tune API from tests
         import socket
         s = socket.create_server(("127.0.0.1", 0)); cls.port = s.getsockname()[1]
         cls.srv = aui.Server(s); cls.srv.timeout = 0.2
