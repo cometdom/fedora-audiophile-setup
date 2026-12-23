@@ -899,6 +899,24 @@ _ram_do_disable() {
 # real enable → reboot → verify cycle has actually been run there.
 # =========================================================================
 
+# _ram_preset_target <key> <default-target> — the directory a preset must
+# bind-mount. Tune Server's official installer keeps ALL its state in
+# /var/lib/tune (the unit's WorkingDirectory; /var is RAM in volatile mode, so
+# losing it = service fails with 200/CHDIR) and only the program in /opt/tune.
+# The preset historically targets /opt/tune: that is what Tune OS uses, and it
+# keeps doing so — Tune OS is recognised by its release manifest. Anywhere
+# else (Fedora + Tune's official installer) the data directory is protected
+# instead. Reported by a tester on x86 after a volatile-mode reboot wiped the
+# Tune database, tags and settings.
+_ram_preset_target() {
+    local key="$1" default="$2"
+    if [[ "$key" == "RAM_PERSIST_TUNE" && ! -f "${TUNE_RELEASE_MANIFEST:-/etc/tune-os-release.env}" ]]; then
+        echo "/var/lib/tune"
+    else
+        echo "$default"
+    fi
+}
+
 _ram_persist_unit_name() {
     systemd-escape --path --suffix=mount "$1"
 }
@@ -993,6 +1011,12 @@ _ram_persist_add_pair() {
     else
         log_info "No existing data at '${target}' — starting fresh."
         mkdir -p "$source" "$target"
+        # Same owner/mode as the (empty) directory the app's installer made, so
+        # a service running as its own user can still write to the new source.
+        if [[ -d "$target" ]]; then
+            chown --reference="$target" "$source" 2>/dev/null || true
+            chmod --reference="$target" "$source" 2>/dev/null || true
+        fi
     fi
 
     cat > "$unit_path" <<EOF
@@ -1094,6 +1118,7 @@ _ram_do_persist() {
     local _entry name units src tgt key _offered=0
     for _entry in "${_RAM_KNOWN_APPS[@]}"; do
         IFS='|' read -r name units src tgt key <<< "$_entry"
+        tgt=$(_ram_preset_target "$key" "$tgt")
         local -a _unit_list
         IFS=',' read -ra _unit_list <<< "$units"
         local _unit _found=0
