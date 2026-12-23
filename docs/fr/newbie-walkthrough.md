@@ -313,7 +313,7 @@ cd fedora-audiophile-setup
 sudo ./setup.sh
 ```
 
-Au premier lancement, l'assistant demande **comment vous voulez exécuter l'installation** :
+Au premier lancement, l'assistant demande d'abord **Language / Langue** (English ou Français — choisissez 2 pour le français ; toutes les questions suivantes, en terminal comme dans la page web, sont alors en français). Il demande ensuite **comment vous voulez exécuter l'installation** :
 
 ```
   1) In a web browser  (from another device on your network — recommended if you are new to this)

@@ -308,7 +308,7 @@ cd fedora-audiophile-setup
 sudo ./setup.sh
 ```
 
-The first time you run it, the wizard asks **how you want to run the setup**:
+The first time you run it, the wizard first asks **Language / Langue** (English or Français — pick 2 for French; every later question, in the terminal and in the web page, then follows). It then asks **how you want to run the setup**:
 
 ```
   1) In a web browser  (from another device on your network — recommended if you are new to this)

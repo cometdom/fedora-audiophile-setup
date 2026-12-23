@@ -213,12 +213,14 @@ _ts_smb_list() {
 
 # Plain-language reason for a failed smbclient / mount.cifs message.
 _ts_smb_hint() {
+    local m
     case "$1" in
-        *LOGON_FAILURE*|*"error(13)"*|*ACCESS_DENIED*|*"Permission denied"*) echo "The NAS refused the user name or password." ;;
-        *"error(112)"*|*"error(113)"*|*"error(110)"*|*"error(115)"*|*"error(2)"*|*"Connection refused"*|*"not resolve"*|*UNSUCCESSFUL*|*"Connection to"*) echo "The NAS could not be reached: check its name or IP address and that it is switched on." ;;
-        *"error(95)"*|*"error(22)"*|*NEGOTIATE*|*"protocol"*) echo "The NAS and this PC do not agree on an SMB version." ;;
-        *) echo "$(printf '%s' "$1" | tail -1)" ;;
+        *LOGON_FAILURE*|*"error(13)"*|*ACCESS_DENIED*|*"Permission denied"*) m="The NAS refused the user name or password." ;;
+        *"error(112)"*|*"error(113)"*|*"error(110)"*|*"error(115)"*|*"error(2)"*|*"Connection refused"*|*"not resolve"*|*UNSUCCESSFUL*|*"Connection to"*) m="The NAS could not be reached: check its name or IP address and that it is switched on." ;;
+        *"error(95)"*|*"error(22)"*|*NEGOTIATE*|*"protocol"*) m="The NAS and this PC do not agree on an SMB version." ;;
+        *) m="$(printf '%s' "$1" | tail -1)" ;;
     esac
+    _tx "$m"; echo "$_TX"
 }
 
 # Try the mount directly (read-only), negotiating then falling back to explicit
@@ -243,7 +245,7 @@ _ts_smb_try_mount() {
 _ts_smb_secret() {
     local pw="${UA_TUNE_SMB_PASSWORD:-}"
     if [[ -z "$pw" && "${UNATTENDED:-0}" -ne 1 ]]; then
-        read -r -s -p "Password of that NAS account (not shown):" pw || true
+        _tx "Password of that NAS account (not shown):"; read -r -s -p "$_TX " pw || true
         echo >&2
     fi
     printf '%s' "$pw"

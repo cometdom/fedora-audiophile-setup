@@ -12,6 +12,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODULES_DIR="$SCRIPT_DIR/modules"
 LIB_DIR="$SCRIPT_DIR/lib"
 
+# shellcheck source=lib/i18n.sh
+source "$LIB_DIR/i18n.sh"
 # shellcheck source=lib/common.sh
 source "$LIB_DIR/common.sh"
 # shellcheck source=lib/web-ui.sh
@@ -26,6 +28,7 @@ SHOW_HELP=0
 UNATTENDED=0
 ANSWERS_FILE=""
 WEB_MODE=""   # "" = ask when interactive, "web" = --web, "cli" = --cli
+LANG_CHOICE="" # "" = ask when interactive, "en" / "fr" = --lang or UA_LANG
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -35,6 +38,7 @@ while [[ $# -gt 0 ]]; do
         --answers)    ANSWERS_FILE="${2:-}"; shift ;;
         --web)        WEB_MODE=web ;;
         --cli)        WEB_MODE=cli ;;
+        --lang)       LANG_CHOICE="${2:-}"; shift ;;
         -h|--help)    SHOW_HELP=1 ;;
         *)            log_error "Unknown argument: $1"; SHOW_HELP=1 ;;
     esac
@@ -43,6 +47,9 @@ done
 
 export DRY_RUN
 export UNATTENDED
+
+# Language of the wizard's own messages (English is the source language).
+if [[ -z "$LANG_CHOICE" ]]; then LANG_CHOICE="${UA_LANG:-}"; fi
 
 # The answers file is a plain env file of UA_<KEY>=value overrides (see
 # extras/answers-example.env). Sourced before any module runs so every
@@ -56,6 +63,24 @@ if [[ -n "$ANSWERS_FILE" ]]; then
     # shellcheck source=/dev/null
     source "$ANSWERS_FILE"
 fi
+
+# An answers file may set UA_LANG too (sourced just above).
+if [[ -z "$LANG_CHOICE" ]]; then LANG_CHOICE="${UA_LANG:-}"; fi
+I18N_EXPLICIT=0
+if [[ -n "$LANG_CHOICE" ]]; then I18N_EXPLICIT=1; fi
+# Interactive and nothing said yet: ask once, defaulting to the system language.
+if [[ -z "$LANG_CHOICE" && "$SHOW_HELP" -eq 0 && "$UNATTENDED" -eq 0 && "$DRY_RUN" -eq 0 \
+      && -z "$ONLY_MODULE" && -z "$WEB_MODE" && -t 0 && -t 1 ]]; then
+    _sys_default=1; [[ "${LANG:-}" == fr* ]] && _sys_default=2
+    printf '\nLanguage / Langue :\n  1) English\n  2) Français\n' >&2
+    while true; do
+        read -r -p "Choose / Choisissez [1/2, default ${_sys_default}]: " _l
+        case "${_l:-$_sys_default}" in 1) LANG_CHOICE=en; break ;; 2) LANG_CHOICE=fr; break ;; esac
+    done
+    I18N_EXPLICIT=1
+fi
+if [[ -z "$LANG_CHOICE" && "$UNATTENDED" -eq 0 && "${LANG:-}" == fr* ]]; then LANG_CHOICE=fr; fi
+i18n_init "${LANG_CHOICE:-en}"
 
 if [[ "$SHOW_HELP" -eq 1 ]]; then
     cat <<EOF
@@ -78,6 +103,8 @@ Usage:
                                         LAN (token-protected, survives reboots).
   sudo ./setup.sh --cli                 Stay in the terminal, skip the question
                                         about the web interface.
+  sudo ./setup.sh --lang en|fr          Language of the wizard's messages (also
+                                        UA_LANG=fr). Default: asked when interactive.
   sudo ./setup.sh --help                Show this help.
 
 With no option in an interactive terminal, you are first asked whether to

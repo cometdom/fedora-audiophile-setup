@@ -60,7 +60,7 @@ exit 0""")
                "TUNE_FSTAB": str(self.d / "fstab"), "TUNE_SMB_CRED": str(self.d / "tune-smb.cred"), "TUNE_MNT_ROOT": str(self.d / "mnt")}
         env.update({f"UA_{k}": v for k, v in (ua or {}).items()}); env.update(extra_env or {})
         cmd = f'set -euo pipefail; SCRIPT_DIR={ROOT}; UNATTENDED=1; DRY_RUN={1 if dry else 0}; ' \
-              f'source {ROOT}/lib/common.sh; LOG_FILE=/dev/null; source {ROOT}/modules/14-install-tune-server.sh'
+              f'source {ROOT}/lib/i18n.sh; i18n_init "${{TEST_LANG:-en}}"; source {ROOT}/lib/common.sh; LOG_FILE=/dev/null; source {ROOT}/modules/14-install-tune-server.sh'
         r = subprocess.run(["bash", "-c", cmd], env=env, capture_output=True, text=True, cwd=ROOT)
         return r, (self.log.read_text() if self.log.exists() else "")
 
@@ -87,6 +87,18 @@ exit 0""")
         r, log = self.run_module()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("samba-client", log); self.assertIn("cifs-utils", log)   # only the missing one
+
+    def test_french_messages_and_prompts(self):
+        (self.d / "mnt").mkdir()
+        r, _ = self.run_module(self.SMB, extra_env={"TEST_LANG": "fr", "UA_TUNE_SMB_PASSWORD": "x", "TUNE_MUSIC_DIR": ""})
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 0, out)
+        for want in ("Version de Tune Server : 1.0.0-rc21", "Téléchargement de https://download.tune.audio/1.0.0-rc21/install-tune-server.sh",
+                     "[non interactif] Installer Tune Server (édition gratuite", "Recherche des partages sur nas", "Musique réseau montée"):
+            self.assertIn(want, out)
+        # the log FILE-style English text is untouched by the language (only the console changes)
+        r, _ = self.run_module(self.SMB, extra_env={"UA_TUNE_SMB_PASSWORD": "x"})
+        self.assertIn("Tune Server version: 1.0.0-rc21", r.stdout + r.stderr)
 
     SMB = {"TUNE_SMB": "Y", "TUNE_SMB_HOST": "nas", "TUNE_SMB_USER": "bob", "TUNE_SMB_SHARE": "Music"}
 

@@ -7,6 +7,10 @@ An optional browser page on your LAN with two screens:
 - **Setup** — runs this wizard from the browser (no terminal needed after the first command).
 - **Updates** — shows whether **DirettaRendererUPnP**, **slim2Diretta**, **Tune Server** and **this repository** have a newer release, and applies the update.
 
+## Language
+
+The page is available in **English and French**: the *EN | FR* switch at the top right is remembered by the browser; the first time, the page follows the browser's language (or the language chosen in the terminal wizard). The wizard's own questions shown in *Step by step* follow the page's language. In the terminal, the wizard asks "Language / Langue" at start-up (or `--lang en|fr`, `UA_LANG=fr`).
+
 ## Starting it
 
 On a fresh install, run the usual command:

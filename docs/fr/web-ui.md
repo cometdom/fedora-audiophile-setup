@@ -7,6 +7,10 @@ Une page de navigateur optionnelle, accessible sur votre réseau local, avec deu
 - **Setup** — exécute cet assistant depuis le navigateur (plus besoin de terminal après la première commande).
 - **Updates** — indique si **DirettaRendererUPnP**, **slim2Diretta**, **Tune Server** et **ce dépôt** ont une nouvelle version, et applique la mise à jour.
 
+## Langue
+
+La page existe en **anglais et en français** : l'interrupteur *EN | FR* en haut à droite est mémorisé par le navigateur ; la première fois, la page suit la langue du navigateur (ou celle choisie dans l'assistant en terminal). Les questions de l'assistant affichées en mode *Pas à pas* suivent la langue de la page. En terminal, l'assistant demande « Language / Langue » au démarrage (ou `--lang en|fr`, `UA_LANG=fr`).
+
 ## Démarrage
 
 Sur une installation neuve, lancez la commande habituelle :

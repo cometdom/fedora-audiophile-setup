@@ -262,6 +262,11 @@ class PageI18n(unittest.TestCase):
         self.assertGreater(len(texts), 30)
         self.assertEqual(sorted(s for s in texts if not self.fr_has(s)), [])
 
+    def test_advanced_form_texts_are_translated(self):
+        cat = aui.parse_catalog((Path(__file__).resolve().parents[2] / "extras" / "answers-example.env").read_text())
+        self.assertGreater(len(cat), 50)
+        self.assertEqual(sorted({o["desc"] for o in cat if o["desc"] and not self.fr_has(o["desc"])}), [])
+
     def test_default_language_follows_the_config(self):
         with tempfile.TemporaryDirectory() as t:
             old = aui.CONF_DIR; aui.CONF_DIR = Path(t)

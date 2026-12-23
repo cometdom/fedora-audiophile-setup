@@ -48,6 +48,8 @@ webui_install() {
     run_cmd rm -f /var/lib/audiophile-ui/autooff
     run_cmd install -d -m 0700 "$WEBUI_CONF"
 
+    local UI_LANG_LINE=""
+    if [[ "${I18N_EXPLICIT:-0}" -eq 1 ]]; then UI_LANG_LINE="UI_LANG=${I18N_LANG}"$'\n'; fi
     cat > "${WEBUI_CONF}/components.env" <<CONF
 USER_NAME=${user}
 DRUP_DIR=${home}/DirettaRendererUPnP
@@ -56,6 +58,7 @@ SELF_DIR=${SCRIPT_DIR}
 DRUP_BUILD_ENV="${drup_env}"
 S2D_BUILD_ENV="${s2d_env}"
 AUTH=${auth}
+${UI_LANG_LINE}
 CONF
     chmod 0600 "${WEBUI_CONF}/components.env"
 
@@ -103,17 +106,18 @@ webui_start() {
 webui_ask_mode() {
     {
         echo
-        echo "How do you want to run the setup?"
-        echo "  1) In a web browser  (from another device on your network — recommended if you are new to this)"
-        echo "  2) In this terminal"
+        _tx "How do you want to run the setup?"; echo "$_TX"
+        _tx "  1) In a web browser  (from another device on your network — recommended if you are new to this)"; echo "$_TX"
+        _tx "  2) In this terminal"; echo "$_TX"
     } >&2
     local a
     while true; do
-        read -r -p "Choose [1/2, default 1]: " a
+        _tx "Choose [1/2, default 1]: "
+        read -r -p "$_TX" a
         case "${a:-1}" in
             1) echo web; return 0 ;;
             2) echo cli; return 0 ;;
-            *) echo "Please answer 1 or 2." >&2 ;;
+            *) _tx "Please answer 1 or 2."; echo "$_TX" >&2 ;;
         esac
     done
 }

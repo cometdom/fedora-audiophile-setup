@@ -1,0 +1,630 @@
+# French catalog — 'English ||| Français', {1} {2}… = variable parts. See lib/i18n.sh.
+RAM mode is ACTIVE (overlayfs) — the root filesystem is a tmpfs overlay. ||| Le mode RAM est ACTIF (overlayfs) — le système de fichiers racine est une surcouche tmpfs.
+EVERYTHING written in this session is LOST on reboot: this wizard's ||| TOUT ce qui est écrit pendant cette session est PERDU au redémarrage : les modifications de
+changes, package installs, git pulls, compiled binaries. There is no ||| cet assistant, les installations de paquets, les git pull, les binaires compilés. Il n'existe
+in-session way to make a change permanent. ||| aucun moyen de rendre une modification permanente pendant la session.
+To persist changes: run the ram-mode module -> D) Disable, reboot, redo ||| Pour rendre les changements permanents : lancez le module ram-mode -> D) Disable, redémarrez, refaites
+the changes on the disk-backed root, then Enable RAM mode again. ||| les changements sur la racine stockée sur disque, puis réactivez le mode RAM.
+RAM mode is ACTIVE (systemd.volatile=state) — /var is a tmpfs. ||| Le mode RAM est ACTIF (systemd.volatile=state) — /var est un tmpfs.
+Writes under /var are LOST on reboot; /etc and /home stay on disk. ||| Les écritures sous /var sont PERDUES au redémarrage ; /etc et /home restent sur le disque.
+[unattended] {1} -> {2} (UA_{3}) ||| [non interactif] {1} -> {2} (UA_{3})
+NM is active but nmcli is missing — cannot pre-create profile for {1}. ||| NetworkManager est actif mais nmcli est absent — impossible de créer à l'avance le profil de {1}.
+Removing legacy NM profile 'diretta-{1}' (UUID {2}) — replaced by '{3}' bound to the stable name. ||| Suppression de l'ancien profil NM 'diretta-{1}' (UUID {2}) — remplacé par '{3}' lié au nom stable.
+Found {1} duplicate NM profiles named '{2}' — deleting all and recreating one clean. ||| {1} profils NM en double nommés '{2}' trouvés — tous supprimés, un seul propre est recréé.
+NM profile '{1}' already present (UUID {2}) — skipping. ||| Profil NM '{1}' déjà présent (UUID {2}) — ignoré.
+NM profile already bound to {1}: '{2}' — skipping. ||| Profil NM déjà lié à {1} : '{2}' — ignoré.
+Creating minimal NM profile '{1}' for {2} (link-local v4+v6, autoconnect). ||| Création du profil NM minimal '{1}' pour {2} (lien-local v4+v6, connexion automatique).
+Cannot read MAC address for {1} (no /sys/class/net/{2}/address) — skipping Diretta .link drop-in. ||| Adresse MAC de {1} illisible (pas de /sys/class/net/{2}/address) — fichier .link Diretta ignoré.
+Found legacy MTU drop-in {1} with MTUBytes={2} — will migrate to {3}. ||| Ancien fichier MTU {1} trouvé avec MTUBytes={2} — migration vers {3}.
+Removing legacy {1} (superseded by {2}). ||| Suppression de l'ancien {1} (remplacé par {2}).
+Diretta NIC MTU already configured (MTUBytes={1} in {2}). Reconfigure? ||| MTU de la carte Diretta déjà configuré (MTUBytes={1} dans {2}). Reconfigurer ?
+Keeping the existing MTU value for Diretta NIC (MTUBytes={1}). ||| Conservation de la valeur MTU existante de la carte Diretta (MTUBytes={1}).
+Choose [2]: ||| Choix [2] :
+DRY-RUN: would write {1} (MACAddress={2}, Name=eth-diretta, MTUBytes={3}) ||| SIMULATION : écrirait {1} (MACAddress={2}, Name=eth-diretta, MTUBytes={3})
+Wrote {1} (MAC={2}, Name=eth-diretta, MTUBytes={3}, offloads off). Applied by systemd-udevd at next boot (after 'sudo dracut -f' to refresh initramfs). Works under NetworkManager and systemd-networkd. ||| {1} écrit (MAC={2}, Name=eth-diretta, MTUBytes={3}, offloads désactivés). Appliqué par systemd-udevd au prochain démarrage (après 'sudo dracut -f' pour rafraîchir l'initramfs). Fonctionne sous NetworkManager et systemd-networkd.
+resolve_diretta_gcc16_variant: unknown mechanism '{1}' ||| resolve_diretta_gcc16_variant : mécanisme inconnu '{1}'
+GCC16 SDK variant not offered: '{1}' isn't a plain x64 v2/v3/v4/zen4 shape (aarch64/riscv64 naming isn't a simple 15->16 swap — see slim2diretta#10). ||| Variante GCC16 du SDK non proposée : '{1}' n'a pas la forme x64 v2/v3/v4/zen4 simple (le nommage aarch64/riscv64 n'est pas un simple remplacement 15->16 — voir slim2diretta#10).
+GCC16 SDK variant not offered: no {1}/lib/libDirettaHost_{2}.a in this SDK — keeping the GCC15 build ({3}). ||| Variante GCC16 du SDK non proposée : pas de {1}/lib/libDirettaHost_{2}.a dans ce SDK — conservation de la compilation GCC15 ({3}).
+DRY-RUN: would execute: {1} ||| SIMULATION : exécuterait : {1}
+Executing: {1} ||| Exécution : {1}
+No modules found in {1} — nothing to do. ||| Aucun module trouvé dans {1} — rien à faire.
+Running {1} module(s) in order. ||| Exécution de {1} module(s) dans l'ordre.
+Module not found: {1} ||| Module introuvable : {1}
+Available modules: ||| Modules disponibles :
+Running single module: {1} ||| Exécution du module seul : {1}
+Unattended mode: running the full install (all modules in order). ||| Mode non interactif : installation complète (tous les modules dans l'ordre).
+Choose [1]:  ||| Choix [1] :
+Bye. ||| Au revoir.
+webui_install: auth must be none or token. ||| webui_install : auth doit être none ou token.
+Launch the wizard via 'sudo' from a regular user account (clones are owned by that user). ||| Lancez l'assistant avec 'sudo' depuis un compte utilisateur ordinaire (les clones appartiennent à cet utilisateur).
+Invalid build options '{1}' — only VAR=value pairs are accepted. ||| Options de compilation invalides '{1}' — seules les paires VAR=valeur sont acceptées.
+web-ui files not found in {1}. ||| Fichiers web-ui introuvables dans {1}.
+DRY-RUN: would install {1}, {2}/{components.env,token}, units audiophile-ui.{socket,service}, enable the socket on :{3}. ||| SIMULATION : installerait {1}, {2}/{components.env,token}, les unités audiophile-ui.{socket,service}, activerait le socket sur :{3}.
+Generated a new access token. ||| Nouveau code d'accès généré.
+Web UI:  http://{1}:{2}/   (open it from another device on your network) ||| Interface web :  http://{1}:{2}/   (ouvrez-la depuis un autre appareil de votre réseau)
+No password needed (local network only). The page switches itself off once the setup is finished. ||| Aucun mot de passe nécessaire (réseau local uniquement). La page se désactive d'elle-même une fois l'installation terminée.
+Token:   sudo cat {1}/token ||| Code d'accès :   sudo cat {1}/token
+Leave this terminal as is: the setup runs from the browser and survives reboots. ||| Laissez ce terminal tel quel : l'installation se déroule depuis le navigateur et survit aux redémarrages.
+(To use the terminal wizard instead: sudo ./setup.sh --cli) ||| (Pour utiliser plutôt l'assistant en terminal : sudo ./setup.sh --cli)
+Choose [1/2, default 1]:  ||| Choisissez [1/2, défaut 1] :
+Preflight checks ||| Vérifications préalables
+Cannot read /etc/os-release — unsupported system. ||| Impossible de lire /etc/os-release — système non pris en charge.
+Unsupported distribution: {1}. This wizard targets Fedora 43, 44 or 45 only. ||| Distribution non prise en charge : {1}. Cet assistant ne vise que Fedora 43, 44 ou 45.
+Unsupported Fedora release: {1}. This wizard targets Fedora 43, 44 or 45 only. ||| Version de Fedora non prise en charge : {1}. Cet assistant ne vise que Fedora 43, 44 ou 45.
+OS: Fedora {1} ({2}) ||| Système : Fedora {1} ({2})
+Unsupported architecture: {1}. This wizard targets x86_64 only. ||| Architecture non prise en charge : {1}. Cet assistant ne vise que x86_64.
+Architecture: {1} ||| Architecture : {1}
+Required CLI tools already present (curl, mokutil, grubby, tar, dnf-plugins-core). ||| Outils requis déjà présents (curl, mokutil, grubby, tar, dnf-plugins-core).
+Installing missing wizard prerequisites: {1} ||| Installation des prérequis manquants de l'assistant : {1}
+Secure Boot: not applicable (legacy BIOS / no EFI firmware). ||| Secure Boot : sans objet (BIOS classique / pas de firmware EFI).
+mokutil not installed; cannot verify Secure Boot state. Assuming OFF — verify in BIOS if the kernel-rt step later fails to boot. ||| mokutil n'est pas installé ; impossible de vérifier l'état de Secure Boot. Supposé DÉSACTIVÉ — vérifiez dans le BIOS si le noyau kernel-rt ne démarre pas ensuite.
+Secure Boot is ENABLED. The vanilla kernel-rt cannot be signed — disable Secure Boot in BIOS, then re-run. ||| Secure Boot est ACTIVÉ. Le noyau kernel-rt standard ne peut pas être signé — désactivez Secure Boot dans le BIOS, puis relancez.
+Secure Boot: disabled (OK) ||| Secure Boot : désactivé (OK)
+mokutil returned no output; Secure Boot state could not be determined. Verify in BIOS. ||| mokutil n'a rien renvoyé ; l'état de Secure Boot n'a pas pu être déterminé. Vérifiez dans le BIOS.
+Unexpected mokutil output: {1}. Verify Secure Boot is OFF in BIOS. ||| Sortie inattendue de mokutil : {1}. Vérifiez que Secure Boot est DÉSACTIVÉ dans le BIOS.
+IPv6 is disabled at the kernel level (likely 'ipv6.disable=1' on the kernel cmdline). IPv6 is REQUIRED by the Diretta protocol. ||| IPv6 est désactivé au niveau du noyau (probablement 'ipv6.disable=1' sur la ligne de commande du noyau). IPv6 est INDISPENSABLE au protocole Diretta.
+IPv6 is disabled (net.ipv6.conf.all.disable_ipv6={1}). IPv6 is REQUIRED by the Diretta protocol — re-enable it before continuing. ||| IPv6 est désactivé (net.ipv6.conf.all.disable_ipv6={1}). IPv6 est INDISPENSABLE au protocole Diretta — réactivez-le avant de continuer.
+IPv6: enabled (OK) ||| IPv6 : activé (OK)
+Preflight: all checks passed. ||| Vérifications préalables : tout est en ordre.
+Install PREEMPT_RT kernel (@kernel-vanilla/stable) ||| Installation du noyau PREEMPT_RT (@kernel-vanilla/stable)
+Cannot reach the network — installing the kernel requires internet access (COPR). Check your connection and retry. ||| Réseau injoignable — l'installation du noyau nécessite Internet (COPR). Vérifiez votre connexion et réessayez.
+Installing dnf-plugins-core (required for 'dnf copr'). ||| Installation de dnf-plugins-core (requis pour 'dnf copr').
+Enabling COPR {1} ||| Activation du COPR {1}
+Installing {1} ||| Installation de {1}
+DRY-RUN: would locate the kernel-rt vmlinuz and set it as GRUB default via grubby. ||| SIMULATION : localiserait le vmlinuz de kernel-rt et le définirait comme entrée GRUB par défaut via grubby.
+kernel-rt is installed but no matching /boot/vmlinuz-* was found. Cannot set the default GRUB entry. ||| kernel-rt est installé mais aucun /boot/vmlinuz-* correspondant n'a été trouvé. Impossible de définir l'entrée GRUB par défaut.
+Verified PREEMPT_RT: {1} has CONFIG_PREEMPT_RT=y ||| PREEMPT_RT vérifié : {1} contient CONFIG_PREEMPT_RT=y
+Safety check failed: {1} is NOT a PREEMPT_RT kernel (no CONFIG_PREEMPT_RT=y in {2}). Refusing to set it as default. ||| Contrôle de sécurité échoué : {1} n'est PAS un noyau PREEMPT_RT (pas de CONFIG_PREEMPT_RT=y dans {2}). Refus de le définir par défaut.
+Cannot verify PREEMPT_RT ({1} not readable) — proceeding; kernel-rt is expected to be RT. ||| Impossible de vérifier PREEMPT_RT ({1} illisible) — on continue ; kernel-rt est censé être temps réel.
+Setting default GRUB entry: {1} ||| Définition de l'entrée GRUB par défaut : {1}
+kernel-rt already installed and set as the default boot entry — skipping. ||| kernel-rt déjà installé et défini comme entrée de démarrage par défaut — ignoré.
+Install the PREEMPT_RT kernel from {1} (recommended)? ||| Installer le noyau PREEMPT_RT depuis {1} (recommandé) ?
+User declined the RT kernel. The audiophile setup will be incomplete; subsequent modules may misbehave. ||| Noyau RT refusé par l'utilisateur. L'installation audiophile sera incomplète ; les modules suivants peuvent mal fonctionner.
+kernel-rt installed and set as default. It will boot at next reboot. ||| kernel-rt installé et défini par défaut. Il démarrera au prochain redémarrage.
+Apply system-level tuning (DRUP tuner) ||| Réglage système (tuner DRUP)
+Cannot reach raw.githubusercontent.com — the DRUP tuner script must be downloaded. Check your network and retry. ||| raw.githubusercontent.com injoignable — le script du tuner DRUP doit être téléchargé. Vérifiez le réseau et réessayez.
+Cannot create cache directory {1} ||| Impossible de créer le dossier de cache {1}
+Failed to download {1} from {2} ||| Échec du téléchargement de {1} depuis {2}
+The tuner isolates CPU cores and places only DirettaRendererUPnP on them. ||| Le tuner isole des cœurs du CPU et n'y place que DirettaRendererUPnP.
+With slim2Diretta alone, set --cpu-audio / --cpu-decode / --cpu-other afterwards, or it stays on the housekeeping core. ||| Avec slim2Diretta seul, réglez ensuite --cpu-audio / --cpu-decode / --cpu-other, sinon il reste sur le cœur de service.
+Apply CPU isolation tuning? (recommended on a DirettaRendererUPnP host only) ||| Appliquer l'isolation des cœurs du CPU ? (recommandé uniquement sur un hôte DirettaRendererUPnP)
+DRUP tuner skipped: no CPU isolation applied. ||| Tuner DRUP ignoré : aucune isolation de cœurs appliquée.
+A previous tuning is still in place. To remove it: sudo <tuner script> revert, then reboot. ||| Un réglage précédent est toujours en place. Pour le retirer : sudo <script du tuner> revert, puis redémarrez.
+DRUP tuner already applied to this host (cpu-performance-diretta*.service present). ||| Tuner DRUP déjà appliqué à cet hôte (cpu-performance-diretta*.service présent).
+Re-run the DRUP tuner anyway? ||| Relancer quand même le tuner DRUP ?
+Use the -nosmt tuner variant (disables Hyper-Threading / SMT — recommended on Intel HT or AMD SMT CPUs for lowest jitter)? ||| Utiliser la variante -nosmt du tuner (désactive l'Hyper-Threading / SMT — recommandé sur les CPU Intel HT ou AMD SMT pour une gigue minimale) ?
+DRY-RUN: would download {1}/{2} to {3}/ ||| SIMULATION : téléchargerait {1}/{2} vers {3}/
+Downloading {1} from upstream DRUP ||| Téléchargement de {1} depuis le DRUP amont
+Running {1} apply ||| Exécution de {1} apply
+System tuning applied. The kernel cmdline change takes effect on next reboot. ||| Réglage système appliqué. La modification de la ligne de commande du noyau prendra effet au prochain redémarrage.
+Network stack: NetworkManager (tuned) or systemd-networkd ||| Pile réseau : NetworkManager (réglé) ou systemd-networkd
+Choose [1-{1}]: ||| Choix [1-{1}] :
+Could not read MAC for {1} — skipping {2}. ||| MAC de {1} illisible — {2} ignoré.
+Writing {1}: MAC {2} → {3} ||| Écriture de {1} : MAC {2} → {3}
+DRY-RUN: would write {1} ||| SIMULATION : écrirait {1}
+Stable interface naming (by MAC) — optional ||| Noms d'interface stables (par adresse MAC) — facultatif
+  Renames NICs from PCI-volatile names (enpXsY) to stable names ||| Renomme les cartes réseau depuis des noms liés au bus PCI (enpXsY) en noms stables
+  (eth-lan, eth-diretta) that survive NIC swaps, GPU insert/remove, ||| (eth-lan, eth-diretta) qui survivent aux changements de carte réseau, à l'ajout/retrait d'un GPU,
+  added PCIe cards. Applied by udev at next boot. ||| à l'ajout de cartes PCIe. Appliqué par udev au prochain démarrage.
+  Works under both NetworkManager and systemd-networkd. ||| Fonctionne sous NetworkManager comme sous systemd-networkd.
+Set up stable names by MAC? ||| Configurer des noms stables par adresse MAC ?
+Skipping stable naming — interface names will remain PCI-volatile. ||| Noms stables ignorés — les noms d'interface resteront liés au bus PCI.
+No physical ethernet NICs detected — cannot set up stable names. ||| Aucune carte Ethernet physique détectée — impossible de configurer des noms stables.
+Only one NIC detected: {1} will be renamed eth-lan. ||| Une seule carte réseau détectée : {1} sera renommée eth-lan.
+Confirm? ||| Confirmer ?
+Use these roles? ||| Utiliser ces rôles ?
+Refreshing initramfs (dracut -f) so the rename applies at next boot. ||| Rafraîchissement de l'initramfs (dracut -f) pour que le renommage s'applique au prochain démarrage.
+Stable names will take effect at the NEXT BOOT. ||| Les noms stables prendront effet au PROCHAIN DÉMARRAGE.
+Anything that hard-codes the old PCI name (NM connections, /etc/default/diretta-renderer, /etc/default/slim2diretta, diretta-net-toggle state, etc.) must be updated to 'eth-lan' / 'eth-diretta' — modules 10/11 do this automatically when re-run; NetworkManager connections must be edited manually (sudo nmtui, or 'sudo nmcli connection modify <name> connection.interface-name eth-lan'). ||| Tout ce qui référence l'ancien nom PCI (connexions NM, /etc/default/diretta-renderer, /etc/default/slim2diretta, état de diretta-net-toggle, etc.) doit être mis à jour vers 'eth-lan' / 'eth-diretta' — les modules 10/11 le font automatiquement quand on les relance ; les connexions NetworkManager doivent être modifiées à la main (sudo nmtui, ou 'sudo nmcli connection modify <nom> connection.interface-name eth-lan').
+Reverting previous switch: re-enabling NetworkManager, disabling systemd-networkd. ||| Annulation du changement précédent : réactivation de NetworkManager, désactivation de systemd-networkd.
+Removing generated {1} ||| Suppression du fichier généré {1}
+Installing NetworkManager-tui (provides nmtui). ||| Installation de NetworkManager-tui (fournit nmtui).
+Disabling NetworkManager-wait-online.service (avoids boot delays). ||| Désactivation de NetworkManager-wait-online.service (évite les retards au démarrage).
+Network stack: NetworkManager (tuned). ||| Pile réseau : NetworkManager (réglé).
+Generating {1} (DHCP, matches Name={2}) ||| Génération de {1} (DHCP, correspond à Name={2})
+DRY-RUN: would generate one .network file per active physical ethernet interface under {1} ||| SIMULATION : générerait un fichier .network par interface Ethernet physique active sous {1}
+Skipping interface {1}: NM IPv4 method '{2}' not supported in v0.1. Configure {3}/10-{4}.network manually. ||| Interface {1} ignorée : la méthode IPv4 NM '{2}' n'est pas prise en charge en v0.1. Configurez {3}/10-{4}.network à la main.
+Could not detect WAN interface (no default route). Skipping networkd-wait-online limit. ||| Interface WAN introuvable (pas de route par défaut). Limite de networkd-wait-online ignorée.
+Limiting systemd-networkd-wait-online to {1} ||| Limitation de systemd-networkd-wait-online à {1}
+Already on systemd-networkd — re-generating config if needed. ||| Déjà sous systemd-networkd — régénération de la configuration si nécessaire.
+Switching from NetworkManager to systemd-networkd. ||| Passage de NetworkManager à systemd-networkd.
+If your generated config is wrong you may LOSE NETWORK ACCESS — make sure you have console (not just SSH) access before continuing. ||| Si la configuration générée est fausse, vous risquez de PERDRE L'ACCÈS RÉSEAU — assurez-vous d'avoir un accès console (pas seulement SSH) avant de continuer.
+Continue? ||| Continuer ?
+Aborted by user — leaving the network stack untouched. ||| Abandon par l'utilisateur — la pile réseau reste inchangée.
+Network stack: systemd-networkd. ||| Pile réseau : systemd-networkd.
+Detected current network stack: {1} ||| Pile réseau actuelle détectée : {1}
+Both NetworkManager and systemd-networkd are active — this is a broken state. The module will resolve it based on your choice below. ||| NetworkManager et systemd-networkd sont tous deux actifs — c'est un état incohérent. Le module le résoudra selon votre choix ci-dessous.
+Choose [K/s/n] ||| Choix [K/s/n]
+Skipping — network stack left as-is. ||| Ignoré — pile réseau laissée en l'état.
+Invalid choice: {1} ||| Choix invalide : {1}
+Minimise disk activity (journald volatile + optional tmpfs) ||| Réduction de l'activité disque (journald volatile + tmpfs facultatif)
+journald already configured volatile via {1} — skipping. ||| journald déjà configuré en volatile via {1} — ignoré.
+Setting journald Storage=volatile via {1} ||| Réglage de journald Storage=volatile via {1}
+DRY-RUN: would write {1} and restart systemd-journald ||| SIMULATION : écrirait {1} et redémarrerait systemd-journald
+fstab already has a tmpfs entry for {1} — skipping. ||| fstab contient déjà une entrée tmpfs pour {1} — ignoré.
+Adding tmpfs entry for {1} (size={2}) ||| Ajout d'une entrée tmpfs pour {1} (taille={2})
+DRY-RUN: would append to {1}: {2} ||| SIMULATION : ajouterait à {1} : {2}
+dracut tmpdir already redirected via {1} — skipping. ||| Le dossier temporaire de dracut est déjà redirigé via {1} — ignoré.
+Mount /var/log and /var/tmp as tmpfs (eliminates disk writes during playback — takes effect on next reboot)? ||| Monter /var/log et /var/tmp en tmpfs (supprime les écritures disque pendant la lecture — effectif au prochain redémarrage) ?
+tmpfs entries written. They mount on next reboot (or run 'mount -a' to mount now). ||| Entrées tmpfs écrites. Elles seront montées au prochain redémarrage (ou lancez 'mount -a' pour monter maintenant).
+Skipping tmpfs mounts. /var/log and /var/tmp remain on disk. ||| Montages tmpfs ignorés. /var/log et /var/tmp restent sur le disque.
+Disable unneeded services ||| Désactivation des services inutiles
+Disabling {1} ||| Désactivation de {1}
+{1}: static — stopping the running instance. ||| {1} : statique — arrêt de l'instance en cours.
+{1}: static, not running — nothing to do. ||| {1} : statique, arrêté — rien à faire.
+{1}: already {2} — skipping. ||| {1} : déjà {2} — ignoré.
+{1}: state unknown (likely absent) — skipping. ||| {1} : état inconnu (probablement absent) — ignoré.
+{1}: state '{2}' — skipping. ||| {1} : état '{2}' — ignoré.
+Disable firewalld? (Audiophile host on a trusted LAN doesn't need it; matches the DRUP Fedora guide.) ||| Désactiver firewalld ? (Un hôte audiophile sur un réseau local de confiance n'en a pas besoin ; conforme au guide DRUP Fedora.)
+Disabling firewalld.service ||| Désactivation de firewalld.service
+Keeping firewalld active. ||| firewalld reste actif.
+SELinux is already Disabled — nothing to do. ||| SELinux est déjà désactivé — rien à faire.
+Disable SELinux? (Zero overhead on a dedicated audio host; matches the DRUP Fedora guide.) ||| Désactiver SELinux ? (Aucun surcoût sur un hôte audio dédié ; conforme au guide DRUP Fedora.)
+Relaxing SELinux to permissive at runtime (setenforce 0). ||| SELinux passé en mode permissif à chaud (setenforce 0).
+Setting SELINUX=disabled in /etc/selinux/config (effective after reboot). ||| SELINUX=disabled écrit dans /etc/selinux/config (effectif après redémarrage).
+DRY-RUN: would sed /etc/selinux/config to SELINUX=disabled ||| SIMULATION : modifierait /etc/selinux/config en SELINUX=disabled
+Keeping SELinux {1}. ||| SELinux reste {1}.
+Service cleanup complete. ||| Nettoyage des services terminé.
+CPU performance pinning (governor / no_turbo / max-freq cap / c-states / memory tunings / per-core freq overrides / per-core poll-mode) ||| Verrouillage des performances du CPU (gouverneur / no_turbo / plafond de fréquence / c-states / réglages mémoire / fréquences par cœur / poll-mode par cœur)
+Current CPU max-freq cap: {1}% (from {2}). ||| Plafond actuel de fréquence max du CPU : {1} % (depuis {2}).
+Keep capping the CPU max frequency? ||| Continuer à plafonner la fréquence max du CPU ?
+Optional: cap the CPU max frequency. Lower peak frequency draws less current — many audiophile users find this lowers perceived electrical noise on the DAC analog rail (subjective). Diretta itself needs very little CPU, so there is ample headroom. ||| Facultatif : plafonner la fréquence max du CPU. Une fréquence de crête plus basse tire moins de courant — beaucoup d'audiophiles trouvent que cela réduit le bruit électrique perçu sur le rail analogique du DAC (subjectif). Diretta lui-même demande très peu de CPU : la marge est large.
+Cap the CPU max frequency? (opt-in) ||| Plafonner la fréquence max du CPU ? (facultatif)
+Cap percent [1-100, default {1}]: ||| Pourcentage du plafond [1-100, défaut {1}] :
+Current per-core CPU frequency overrides: {1} ||| Fréquences CPU par cœur actuellement forcées : {1}
+Keep pinning per-core CPU frequencies? ||| Continuer à verrouiller les fréquences CPU par cœur ?
+Optional advanced: pin specific cores to a chosen fixed frequency (in kHz). Useful if you've picked frequencies for your audio/IRQ cores. Format: 'core:freq_khz,core:freq_khz,…' (e.g. '2:4400000,3:4400000'). On Intel pstate add 'intel_pstate=passive' to the kernel cmdline so per-CPU writes take precedence. ||| Avancé, facultatif : fixer certains cœurs à une fréquence choisie (en kHz). Utile si vous avez choisi des fréquences pour vos cœurs audio/IRQ. Format : 'cœur:freq_khz,cœur:freq_khz,…' (ex. '2:4400000,3:4400000'). Avec Intel pstate, ajoutez 'intel_pstate=passive' à la ligne de commande du noyau pour que les écritures par CPU soient prioritaires.
+Pin per-core CPU frequencies? (advanced, opt-in) ||| Verrouiller les fréquences CPU par cœur ? (avancé, facultatif)
+  Format 'core:freq_khz,core:freq_khz,…' [{1}]: ||| Format 'cœur:freq_khz,cœur:freq_khz,…' [{1}] :
+Current per-core poll-mode cores: {1} ||| Cœurs actuellement en poll-mode : {1}
+Keep poll-mode on those cores? ||| Conserver le poll-mode sur ces cœurs ?
+Optional advanced: disable ALL idle states (including C1) on selected cores so they busy-loop in C0. Equivalent to idle=poll but per-core — only the listed cores burn power, the others keep C0/C1. Format: '2,3,4,5' or '2-5' or '2,4-6'. ||| Avancé, facultatif : désactiver TOUS les états de veille (C1 compris) sur les cœurs choisis, qui tournent alors en boucle active en C0. Équivalent à idle=poll mais par cœur — seuls les cœurs listés consomment, les autres gardent C0/C1. Format : '2,3,4,5' ou '2-5' ou '2,4-6'.
+Poll-mode on specific cores? (advanced, opt-in) ||| Poll-mode sur des cœurs précis ? (avancé, facultatif)
+  Cores list [{1}]: ||| Liste des cœurs [{1}] :
+Writing {1} (CPU_MAX_PCT={2}, CPU_FREQ_OVERRIDES={3}, CPU_POLL_CORES={4}) ||| Écriture de {1} (CPU_MAX_PCT={2}, CPU_FREQ_OVERRIDES={3}, CPU_POLL_CORES={4})
+CPU performance pinning service installed and active. ||| Service de verrouillage des performances du CPU installé et actif.
+To experiment with the cap / per-core freq overrides / per-core poll-mode: edit {1}, then 'sudo systemctl restart {2}'. ||| Pour expérimenter le plafond, les fréquences par cœur ou le poll-mode par cœur : modifiez {1}, puis 'sudo systemctl restart {2}'.
+Kernel socket buffer limits ||| Limites des tampons de sockets du noyau
+Writing {1} ||| Écriture de {1}
+Socket buffer limits applied ({1}). ||| Limites des tampons de sockets appliquées ({1}).
+Apply tuned profile ({1}) ||| Application du profil tuned ({1})
+Installing tuned ||| Installation de tuned
+tuned already installed. ||| tuned déjà installé.
+DRY-RUN: would set tuned profile to '{1}'. ||| SIMULATION : définirait le profil tuned à '{1}'.
+tuned profile already '{1}' — skipping. ||| Profil tuned déjà '{1}' — ignoré.
+Setting tuned profile: {1} (was: {2}) ||| Définition du profil tuned : {1} (était : {2})
+tuned profile {1} active. ||| Profil tuned {1} actif.
+Disable swap (runtime + persistent) ||| Désactivation du swap (à chaud + permanent)
+zram-generator present — disabling zram swap (empty {1} + mask {2}). ||| zram-generator présent — désactivation du swap zram ({1} vide + masquage de {2}).
+DRY-RUN: would create empty {1}, then stop and mask {2}. ||| SIMULATION : créerait {1} vide, puis arrêterait et masquerait {2}.
+zram swap disabled (persists across reboot via the empty {1}). ||| Swap zram désactivé (persiste après redémarrage grâce au {1} vide).
+zram-generator not installed — no zram swap to disable. ||| zram-generator non installé — aucun swap zram à désactiver.
+Disabling all active swap (swapoff -a) ||| Désactivation de tout le swap actif (swapoff -a)
+No swap currently active — skipping swapoff. ||| Aucun swap actif — swapoff ignoré.
+{1} already sets vm.swappiness=0 — skipping. ||| {1} définit déjà vm.swappiness=0 — ignoré.
+Writing {1} (vm.swappiness=0) ||| Écriture de {1} (vm.swappiness=0)
+DRY-RUN: would write {1} and run 'sysctl --system' ||| SIMULATION : écrirait {1} et lancerait 'sysctl --system'
+Commenting out swap entries in {1} ||| Mise en commentaire des entrées swap de {1}
+DRY-RUN: would back up {1} and comment swap lines. ||| SIMULATION : sauvegarderait {1} et commenterait les lignes swap.
+No active swap entries in {1} — skipping. ||| Aucune entrée swap active dans {1} — ignoré.
+Swap disabled (runtime, sysctl, fstab). ||| Swap désactivé (à chaud, sysctl, fstab).
+Install DirettaRendererUPnP ||| Installation de DirettaRendererUPnP
+Install DirettaRendererUPnP? ||| Installer DirettaRendererUPnP ?
+Skipping DRUP install. ||| Installation de DRUP ignorée.
+DRUP's install.sh refuses to run as root. ||| Le install.sh de DRUP refuse de s'exécuter en root.
+Please launch this wizard via 'sudo' from a regular user account (not a direct root login). ||| Lancez cet assistant avec 'sudo' depuis un compte utilisateur ordinaire (pas une connexion root directe).
+Cannot resolve home directory of user '{1}'. ||| Impossible de trouver le dossier personnel de l'utilisateur '{1}'.
+DRUP will be built as user '{1}' (home: {2}). ||| DRUP sera compilé par l'utilisateur '{1}' (dossier personnel : {2}).
+Diretta SDK not found under {1}/DirettaHostSDK_* ||| SDK Diretta introuvable sous {1}/DirettaHostSDK_*
+The SDK is licensed 'for personal use only' and must be downloaded manually: ||| Le SDK est sous licence « usage personnel uniquement » et doit être téléchargé à la main :
+  1. Visit https://www.diretta.link/hostsdk.html ||| 1. Ouvrez https://www.diretta.link/hostsdk.html
+  2. Download the latest DirettaHostSDK_*.tar.zst ||| 2. Téléchargez le dernier DirettaHostSDK_*.tar.zst
+  3. Copy it to {1}/ on this host ||| 3. Copiez-le dans {1}/ sur cet hôte
+  4. Extract:  tar --zstd -xf DirettaHostSDK_*.tar.zst ||| 4. Décompressez :  tar --zstd -xf DirettaHostSDK_*.tar.zst
+  5. Re-run:   sudo ./setup.sh --only install-drup ||| 5. Relancez :   sudo ./setup.sh --only install-drup
+Found Diretta SDK: {1} ||| SDK Diretta trouvé : {1}
+Installing DRUP build prerequisites ||| Installation des prérequis de compilation de DRUP
+Number [1]: ||| Numéro [1] :
+No physical ethernet interface found — cannot configure DRUP. ||| Aucune interface Ethernet physique trouvée — impossible de configurer DRUP.
+Single NIC '{1}' will serve both UPnP (control points) and Diretta target. ||| La carte unique '{1}' servira à la fois pour l'UPnP (points de contrôle) et pour la cible Diretta.
+Diretta NIC:       {1} ||| Carte Diretta :       {1}
+Control-point NIC: {1} ||| Carte points de contrôle : {1}
+DRUP repo already cloned at {1} ||| Dépôt DRUP déjà cloné dans {1}
+Cloning DRUP repo to {1} (as {2}) ||| Clonage du dépôt DRUP dans {1} (en tant que {2})
+Stopping the running {1} before (re)installing. ||| Arrêt de {1} en cours avant la (ré)installation.
+DRUP binary already exists at {1}. ||| Le binaire DRUP existe déjà dans {1}.
+Re-run ./install.sh (e.g. to rebuild with Clang+LTO or a different option)? ||| Relancer ./install.sh (par ex. pour recompiler avec Clang+LTO ou une autre option) ?
+Keeping the existing binary — skipping ./install.sh. ||| Conservation du binaire existant — ./install.sh ignoré.
+Build DRUP with Clang + LTO (recommended for sound quality)? ||| Compiler DRUP avec Clang + LTO (recommandé pour la qualité sonore) ?
+Pre-installing clang and lld for the LLVM build. ||| Installation préalable de clang et lld pour la compilation LLVM.
+Will pass LLVM=1 to ./install.sh. ||| LLVM=1 sera transmis à ./install.sh.
+Try the GCC16-built Diretta SDK variant (reported to improve sound quality, experimental)? ||| Essayer la variante du SDK Diretta compilée avec GCC16 (réputée améliorer la qualité sonore, expérimental) ?
+Will pass ARCH_NAME={1} to ./install.sh. ||| ARCH_NAME={1} sera transmis à ./install.sh.
+No GCC16 SDK variant available for this CPU/SDK — staying on the default GCC15 build. ||| Aucune variante GCC16 du SDK disponible pour ce CPU/SDK — la compilation GCC15 par défaut est conservée.
+About to run DRUP ./install.sh as user '{1}'. ||| Lancement de ./install.sh de DRUP par l'utilisateur '{1}'.
+It compiles FFmpeg from source — expect ~30 minutes. Answer its prompts. ||| Il compile FFmpeg depuis les sources — comptez environ 30 minutes. Répondez à ses questions.
+firewalld is NOT running. When install.sh asks ||| firewalld n'est PAS actif. Quand install.sh demande
+  'Configure firewall to allow UPnP traffic?', answer N. ||| 'Configure firewall to allow UPnP traffic?', répondez N.
+Answering Y aborts install.sh (upstream bug). ||| Répondre Y fait échouer install.sh (bogue amont).
+DRY-RUN: would execute as {1}: cd {2} && {3}{4}./install.sh ||| SIMULATION : exécuterait en tant que {1} : cd {2} && {3}{4}./install.sh
+DRUP install.sh exited (rc={1}) and {2} was not produced. ||| install.sh de DRUP s'est terminé (rc={1}) et {2} n'a pas été produit.
+If it aborted on 'Configure firewall to allow UPnP traffic?' with firewalld off, ||| S'il s'est arrêté sur 'Configure firewall to allow UPnP traffic?' alors que firewalld est arrêté,
+answer N to that prompt and re-run: sudo ./setup.sh --only install-drup ||| répondez N à cette question et relancez : sudo ./setup.sh --only install-drup
+DRUP install.sh exited with rc={1} but the binary is present — continuing. ||| install.sh de DRUP s'est terminé avec rc={1} mais le binaire est présent — on continue.
+Running {1}/systemd/install-systemd.sh (root) to deploy /opt/diretta-renderer-upnp + service unit. ||| Exécution de {1}/systemd/install-systemd.sh (root) pour déployer /opt/diretta-renderer-upnp et l'unité de service.
+DRY-RUN: would execute: bash {1}/systemd/install-systemd.sh ||| SIMULATION : exécuterait : bash {1}/systemd/install-systemd.sh
+Mapping control NIC {1} → {2} (stable name, applied at next boot). ||| Carte de contrôle {1} → {2} (nom stable, appliqué au prochain démarrage).
+Mapping Diretta NIC {1} → {2} (stable name, applied at next boot). ||| Carte Diretta {1} → {2} (nom stable, appliqué au prochain démarrage).
+Setting INTERFACE / TARGET_INTERFACE / TARGET in {1} ||| Réglage de INTERFACE / TARGET_INTERFACE / TARGET dans {1}
+Install the DirettaRendererUPnP web config UI (browser, port 8080)? ||| Installer l'interface web de configuration de DirettaRendererUPnP (navigateur, port 8080) ?
+DRY-RUN: would run (as {1}): cd {2} && ./install.sh --webui ||| SIMULATION : exécuterait (en tant que {1}) : cd {2} && ./install.sh --webui
+Installing the DRUP web UI via ./install.sh --webui ||| Installation de l'interface web de DRUP via ./install.sh --webui
+Web UI install exited (rc={1}). The renderer itself is unaffected. ||| L'installation de l'interface web s'est terminée (rc={1}). Le renderer lui-même n'est pas affecté.
+  Re-run later with: cd {1} && ./install.sh --webui ||| Relancez plus tard avec : cd {1} && ./install.sh --webui
+Web UI enabled — reachable at http://<this-host>:8080 after reboot. ||| Interface web activée — accessible sur http://<cet-hôte>:8080 après redémarrage.
+DRUP installed. The service is enabled and will start at next reboot. ||| DRUP installé. Le service est activé et démarrera au prochain redémarrage.
+Review {1} before reboot if you need to tune CPU affinity, IRQ pinning, buffers, etc. ||| Relisez {1} avant le redémarrage si vous voulez régler l'affinité CPU, l'épinglage des IRQ, les tampons, etc.
+Install slim2Diretta ||| Installation de slim2Diretta
+Install slim2Diretta? ||| Installer slim2Diretta ?
+Skipping slim2Diretta install. ||| Installation de slim2Diretta ignorée.
+slim2Diretta's install.sh refuses to run as root. ||| Le install.sh de slim2Diretta refuse de s'exécuter en root.
+Please launch this wizard via 'sudo' from a regular user account. ||| Lancez cet assistant avec 'sudo' depuis un compte utilisateur ordinaire.
+slim2Diretta will be built as user '{1}' (home: {2}). ||| slim2Diretta sera compilé par l'utilisateur '{1}' (dossier personnel : {2}).
+Download manually from https://www.diretta.link/hostsdk.html (licence: personal use only), ||| Téléchargez-le à la main depuis https://www.diretta.link/hostsdk.html (licence : usage personnel uniquement),
+extract it to {1}/, then re-run: sudo ./setup.sh --only install-slim2diretta ||| décompressez-le dans {1}/, puis relancez : sudo ./setup.sh --only install-slim2diretta
+Installing slim2Diretta build prerequisites ||| Installation des prérequis de compilation de slim2Diretta
+No physical ethernet interface found — cannot configure slim2Diretta. ||| Aucune interface Ethernet physique trouvée — impossible de configurer slim2Diretta.
+Single NIC '{1}' will be used as the Diretta NIC. ||| La carte unique '{1}' servira de carte Diretta.
+LMS server IP (leave empty for Slimproto auto-discovery): ||| IP du serveur LMS (laisser vide pour la découverte automatique Slimproto) :
+slim2Diretta will connect to LMS at {1}. ||| slim2Diretta se connectera au LMS à l'adresse {1}.
+slim2Diretta will auto-discover the LMS server. ||| slim2Diretta découvrira automatiquement le serveur LMS.
+slim2Diretta repo already cloned at {1} ||| Dépôt slim2Diretta déjà cloné dans {1}
+Cloning slim2Diretta repo to {1} (as {2}) ||| Clonage du dépôt slim2Diretta dans {1} (en tant que {2})
+slim2Diretta binary already installed at {1}. ||| Binaire slim2Diretta déjà installé dans {1}.
+Build slim2Diretta with Clang + LTO (recommended for sound quality)? ||| Compiler slim2Diretta avec Clang + LTO (recommandé pour la qualité sonore) ?
+About to run slim2Diretta ./install.sh as user '{1}'. ||| Lancement de ./install.sh de slim2Diretta par l'utilisateur '{1}'.
+Answer its interactive prompts (codec selection menu, etc.). ||| Répondez à ses questions interactives (menu de choix des codecs, etc.).
+  'Configure firewall ...?', answer N. ||| 'Configure firewall ...?', répondez N.
+slim2Diretta install.sh exited (rc={1}) and {2} was not produced. ||| install.sh de slim2Diretta s'est terminé (rc={1}) et {2} n'a pas été produit.
+If it aborted on a firewall prompt with firewalld off, answer N and re-run: ||| S'il s'est arrêté sur une question de pare-feu alors que firewalld est arrêté, répondez N et relancez :
+  sudo ./setup.sh --only install-slim2diretta ||| sudo ./setup.sh --only install-slim2diretta
+slim2Diretta install.sh exited with rc={1} but the binary is present — continuing. ||| install.sh de slim2Diretta s'est terminé avec rc={1} mais le binaire est présent — on continue.
+Setting TARGET / TARGET_INTERFACE{1} in {2} ||| Réglage de TARGET / TARGET_INTERFACE{1} dans {2}
+Web UI: running ./install.sh --webui (it will ask whether to install the port-8081 UI). ||| Interface web : exécution de ./install.sh --webui (il demandera s'il faut installer l'interface du port 8081).
+Web UI step exited (rc={1}). The player itself is unaffected. ||| L'étape de l'interface web s'est terminée (rc={1}). Le lecteur lui-même n'est pas affecté.
+slim2Diretta installed. The service is enabled and will start at next reboot. ||| slim2Diretta installé. Le service est activé et démarrera au prochain redémarrage.
+Review {1} before reboot to tune player name, codec options, CPU affinity, etc. ||| Relisez {1} avant le redémarrage pour régler le nom du lecteur, les options de codec, l'affinité CPU, etc.
+Install slim2UPnP (Slimproto → UPnP bridge) ||| Installation de slim2UPnP (passerelle Slimproto → UPnP)
+Install slim2UPnP (an LMS player that streams to a UPnP renderer like DRUP)? ||| Installer slim2UPnP (un lecteur LMS qui diffuse vers un renderer UPnP comme DRUP) ?
+Skipping slim2UPnP install. ||| Installation de slim2UPnP ignorée.
+slim2UPnP repo already cloned at {1} ||| Dépôt slim2UPnP déjà cloné dans {1}
+Cloning slim2UPnP to {1} (as {2}) ||| Clonage de slim2UPnP dans {1} (en tant que {2})
+Build slim2UPnP from source with Clang + LTO? (default: download a prebuilt static binary — faster) ||| Compiler slim2UPnP depuis les sources avec Clang + LTO ? (par défaut : téléchargement d'un binaire statique précompilé — plus rapide)
+Installing build prerequisites (gcc-c++, cmake, libupnp-devel, clang). ||| Installation des prérequis de compilation (gcc-c++, cmake, libupnp-devel, clang).
+slim2UPnP binary already installed at {1}. ||| Binaire slim2UPnP déjà installé dans {1}.
+Re-run ./install.sh (e.g. to update or switch to a source build)? ||| Relancer ./install.sh (par ex. pour mettre à jour ou passer à une compilation depuis les sources) ?
+Running slim2UPnP ./install.sh {1} (downloads the binary / builds, then installs the service + web UI). ||| Exécution de ./install.sh de slim2UPnP {1} (télécharge le binaire ou compile, puis installe le service et l'interface web).
+DRY-RUN: would run: cd {1} && env {2} ./install.sh {3} ||| SIMULATION : exécuterait : cd {1} && env {2} ./install.sh {3}
+slim2UPnP install.sh exited (rc={1}) and {2} was not produced. ||| install.sh de slim2UPnP s'est terminé (rc={1}) et {2} n'a pas été produit.
+If it reported no published release for this arch, re-run this module and answer Y to the source build. ||| S'il a signalé l'absence de version publiée pour cette architecture, relancez ce module et répondez Y pour compiler depuis les sources.
+install.sh exited with rc={1} but the binary is present — continuing. ||| install.sh s'est terminé avec rc={1} mais le binaire est présent — on continue.
+slim2UPnP installed and enabled — it starts at next reboot. ||| slim2UPnP installé et activé — il démarrera au prochain redémarrage.
+After reboot, set the UPnP renderer and LMS server in the web UI: http://<this-host>:8082 ||| Après le redémarrage, réglez le renderer UPnP et le serveur LMS dans l'interface web : http://<cet-hôte>:8082
+Then pick 'slim2UPnP' as the player in LMS and press play. ||| Choisissez ensuite 'slim2UPnP' comme lecteur dans LMS et lancez la lecture.
+This module must run as root. grubby and grub2-editenv read/write ||| Ce module doit être exécuté en root. grubby et grub2-editenv lisent/écrivent
+files under /boot that are not readable by a normal user, and will ||| des fichiers sous /boot illisibles par un utilisateur ordinaire, et
+silently produce wrong or empty results otherwise. Re-run with sudo. ||| donneraient sinon des résultats faux ou vides sans prévenir. Relancez avec sudo.
+RAM-mode (analysis / enable / disable) ||| Mode RAM (analyse / activation / désactivation)
+---- System RAM-fit analysis ---- ||| ---- Analyse de la place en RAM ----
+RAM total    : {1} MiB ||| RAM totale        : {1} Mio
+RAM available: {1} MiB  (free + reclaimable) ||| RAM disponible    : {1} Mio  (libre + récupérable)
+Root FS used : {1} MiB  (of {2} MiB) ||| Racine utilisée   : {1} Mio  (sur {2} Mio)
+Kernel overhead (current): {1} MiB ||| Surcoût du noyau (actuel) : {1} Mio
+Headroom if root in RAM  : {1} MiB ||| Marge si la racine est en RAM : {1} Mio
+Assessment: FITS — {1} MiB headroom. RAM-mode is feasible. ||| Évaluation : ÇA TIENT — marge de {1} Mio. Le mode RAM est faisable.
+Assessment: TIGHT — {1} MiB headroom. Possible but risky. ||| Évaluation : JUSTE — marge de {1} Mio. Possible mais risqué.
+Assessment: DOES NOT FIT — {1} MiB headroom. OOM likely. ||| Évaluation : NE TIENT PAS — marge de {1} Mio. Manque de mémoire probable.
+Top 10 largest directories under / (excluding /proc /sys /dev /run): ||| Les 10 plus gros dossiers sous / (hors /proc /sys /dev /run) :
+  {1} MiB  {2} ||| {1} Mio  {2}
+---- End of analysis ---- ||| ---- Fin de l'analyse ----
+DRY-RUN: would set options in {1} to: {2} ||| SIMULATION : définirait les options de {1} à : {2}
+Not enough free space on /boot to rebuild the initramfs safely. ||| Pas assez de place libre sur /boot pour reconstruire l'initramfs en sécurité.
+  /boot free space   : {1} MiB ||| Place libre sur /boot : {1} Mio
+  current initramfs  : {1} MiB ({2}) ||| initramfs actuel      : {1} Mio ({2})
+Free up space first, e.g.: ||| Libérez d'abord de la place, par exemple :
+  rpm -qa 'kernel*'             # list installed kernels ||| rpm -qa 'kernel*'             # liste les noyaux installés
+  sudo dnf remove <old-kernel>   # remove one you no longer need for rollback ||| sudo dnf remove <ancien-noyau>   # supprime un noyau dont vous n'avez plus besoin pour revenir en arrière
+Then re-run this module. ||| Relancez ensuite ce module.
+Recovery entry '{1}' already exists — skipping. ||| L'entrée de secours '{1}' existe déjà — ignorée.
+Cannot locate default kernel — recovery entry skipped. ||| Noyau par défaut introuvable — entrée de secours ignorée.
+grubby --add-kernel failed — recovery entry not created. ||| grubby --add-kernel a échoué — entrée de secours non créée.
+Recovery GRUB entry created: '{1}' ||| Entrée GRUB de secours créée : '{1}'
+DRY-RUN: would remove recovery entry '{1}' (id={2}). ||| SIMULATION : supprimerait l'entrée de secours '{1}' (id={2}).
+Removed recovery entry '{1}' ({2}). ||| Entrée de secours '{1}' supprimée ({2}).
+Failed to remove {1}. ||| Échec de la suppression de {1}.
+Removed recovery entry '{1}' via grubby (kernel={2}). ||| Entrée de secours '{1}' supprimée via grubby (noyau={2}).
+grubby --remove-kernel failed for '{1}' (kernel={2}). ||| grubby --remove-kernel a échoué pour '{1}' (noyau={2}).
+Current RAM mode: {1} ||| Mode RAM actuel : {1}
+Configured persistent paths: {1} (see: P) ||| Chemins persistants configurés : {1} (voir : P)
+What would you like to do? ||| Que voulez-vous faire ?
+  E) Enable  RAM mode ||| E) Activer le mode RAM
+  D) Disable RAM mode (revert all artefacts from this module) ||| D) Désactiver le mode RAM (annule tout ce que ce module a installé)
+  P) Persistent paths — keep an app's data on real disk across ||| P) Chemins persistants — garder les données d'une application sur le vrai disque d'un
+     RAM-mode reboots (bind-mount), independent of E/D above ||| redémarrage à l'autre en mode RAM (bind-mount), indépendant de E/D ci-dessus
+  N) Skip ||| N) Passer
+    Choice [e/d/p/N]: ||| Choix [e/d/p/N] :
+Skipping. ||| Ignoré.
+Invalid choice '{1}'. ||| Choix invalide '{1}'.
+systemd.volatile=state already in cmdline — will still verify ||| systemd.volatile=state est déjà dans la ligne de commande — vérification quand même de
+configuration is consistent; cmdline and recovery entry left as-is. ||| la cohérence de la configuration ; ligne de commande et entrée de secours laissées en l'état.
+DRY-RUN: would add '{1}' and create recovery entry. ||| SIMULATION : ajouterait '{1}' et créerait l'entrée de secours.
+Kernel cmdline already had '{1}' — left as-is. ||| La ligne de commande du noyau contenait déjà '{1}' — laissée en l'état.
+Recovery entry was created on first enable; not duplicating it. ||| L'entrée de secours a été créée lors de la première activation ; pas de doublon.
+volatile RAM mode enable did not take effect — aborting. ||| L'activation du mode RAM volatile n'a pas pris effet — abandon.
+volatile RAM mode enabled. ||| Mode RAM volatile activé.
+After reboot verify: findmnt -n -o FSTYPE /var   # should print 'tmpfs' ||| Après redémarrage, vérifiez : findmnt -n -o FSTYPE /var   # doit afficher 'tmpfs'
+/var changes are not persisted automatically — they're lost on reboot. ||| Les changements dans /var ne sont pas conservés automatiquement — ils sont perdus au redémarrage.
+Root (including /etc) is mounted READ-ONLY in this mode. Writes to ||| La racine (y compris /etc) est montée en LECTURE SEULE dans ce mode. Les écritures dans
+/etc will fail with 'Read-only file system' unless you explicitly ||| /etc échoueront avec 'Read-only file system' sauf si vous lancez explicitement :
+run: mount -o remount,rw /   (and it reverts to read-only next boot). ||| mount -o remount,rw /   (et la racine redevient en lecture seule au prochain démarrage).
+To make a permanent /var-related change: Disable, reboot, edit on disk, Enable again. ||| Pour un changement permanent dans /var : Désactiver, redémarrer, modifier sur le disque, réactiver.
+audiophile.overlay=1 already in cmdline — will still ||| audiophile.overlay=1 est déjà dans la ligne de commande — le module va quand même
+(re)write the dracut module/service and rebuild initramfs, ||| (ré)écrire le module/service dracut et reconstruire l'initramfs,
+in case the module on disk is stale or was never built in. ||| au cas où le module sur disque serait périmé ou n'aurait jamais été intégré.
+DRY-RUN: would write dracut module, run dracut -f, add recovery entry, update cmdline. ||| SIMULATION : écrirait le module dracut, lancerait dracut -f, ajouterait l'entrée de secours et mettrait à jour la ligne de commande.
+Rebuilding initramfs (dracut -f)... ||| Reconstruction de l'initramfs (dracut -f)...
+initramfs rebuilt successfully. ||| initramfs reconstruit avec succès.
+overlay RAM mode enable did not take effect — aborting. ||| L'activation du mode RAM overlay n'a pas pris effet — abandon.
+overlayfs RAM mode enabled. ||| Mode RAM overlayfs activé.
+All writes (including /etc) are in RAM and lost on reboot. ||| Toutes les écritures (y compris /etc) sont en RAM et perdues au redémarrage.
+Persistence — read this before making changes ||| Persistance — à lire avant de faire des modifications
+There is no in-session way to make a change permanent. Any edit ||| Il n'existe aucun moyen de rendre une modification permanente pendant la session. Toute modification
+(installing packages, editing /etc, adding files) exists only in ||| (installation de paquets, édition de /etc, ajout de fichiers) n'existe qu'en
+RAM and is gone after reboot. ||| RAM et disparaît au redémarrage.
+To make a permanent change: ||| Pour faire une modification permanente :
+  1. Disable RAM mode:  sudo ./setup.sh --only ram-mode  (choose D) ||| 1. Désactivez le mode RAM :  sudo ./setup.sh --only ram-mode  (choisissez D)
+  2. Reboot — you're back on the real disk-backed root ||| 2. Redémarrez — vous revenez sur la vraie racine sur disque
+  3. Make your change normally (dnf install, edit /etc/..., etc.) ||| 3. Faites votre modification normalement (dnf install, édition de /etc/..., etc.)
+  4. Enable RAM mode again if you want it back:  choose E ||| 4. Réactivez le mode RAM si vous le voulez :  choisissez E
+After reboot verify: ||| Après redémarrage, vérifiez :
+  findmnt -n -o FSTYPE /              # overlay ||| findmnt -n -o FSTYPE /              # overlay
+  touch /etc/test && echo OK && rm /etc/test   # writable (in RAM only) ||| touch /etc/test && echo OK && rm /etc/test   # inscriptible (en RAM seulement)
+RAM-mode enable skipped: root FS does not fit in RAM. ||| Activation du mode RAM ignorée : la racine ne tient pas en RAM.
+Two strategies: ||| Deux stratégies :
+  V) volatile  — /var in RAM; root (incl. /etc) mounted READ-ONLY. ||| V) volatile  — /var en RAM ; racine (y compris /etc) montée en LECTURE SEULE.
+                 Writes to /etc fail loudly instead of vanishing. ||| Les écritures dans /etc échouent bruyamment au lieu de disparaître.
+                 Lightest: minimal RAM, no dracut rebuild. RECOMMENDED. ||| Le plus léger : peu de RAM, pas de reconstruction dracut. RECOMMANDÉ.
+  O) overlayfs — full root in RAM; all writes in RAM, lost on reboot, ||| O) overlayfs — racine entière en RAM ; toutes les écritures en RAM, perdues au redémarrage,
+                 and always appear to succeed (no read-only warning). ||| et semblent toujours réussir (pas d'avertissement de lecture seule).
+                 To make a permanent change: Disable, reboot, edit, Enable. ||| Pour un changement permanent : Désactiver, redémarrer, modifier, réactiver.
+                 Only choose this if you specifically need the disk ||| À ne choisir que si vous avez vraiment besoin que le disque soit
+                 100% idle even against an accidental remount,rw. ||| 100 % inactif, même face à un remount,rw accidentel.
+    Strategy [o/V]: ||| Stratégie [o/V] :
+Invalid: expected V or O. ||| Invalide : V ou O attendu.
+This modifies the boot process. Physical console access recommended. ||| Ceci modifie le processus de démarrage. Un accès console physique est recommandé.
+A recovery GRUB entry will be created so you can always roll back. ||| Une entrée GRUB de secours sera créée pour pouvoir toujours revenir en arrière.
+Enable RAM-mode ({1})? ||| Activer le mode RAM ({1}) ?
+Cancelled. ||| Annulé.
+Disable RAM mode — reverting all artefacts ||| Désactivation du mode RAM — annulation de tout ce qui a été installé
+DRY-RUN: would remove '{1}' from cmdline. ||| SIMULATION : retirerait '{1}' de la ligne de commande.
+Removed '{1}' from kernel cmdline (verified). ||| '{1}' retiré de la ligne de commande du noyau (vérifié).
+Removed {1}. ||| {1} supprimé.
+DRY-RUN: would remove {1}. ||| SIMULATION : supprimerait {1}.
+Removed dracut module dir. ||| Dossier du module dracut supprimé.
+Initramfs rebuilt (overlay module removed). ||| initramfs reconstruit (module overlay retiré).
+Removed bind helper script {1}. ||| Script d'aide au bind-mount {1} supprimé.
+DRY-RUN: would disable and remove {1}. ||| SIMULATION : désactiverait et supprimerait {1}.
+Removed persist service. ||| Service de persistance supprimé.
+Nothing to revert — no RAM-mode artefacts found. ||| Rien à annuler — aucun élément du mode RAM trouvé.
+RAM mode disabled for the next boot (verified above). ||| Mode RAM désactivé pour le prochain démarrage (vérifié ci-dessus).
+You are still running THIS session on the current RAM layer. ||| Cette session tourne encore sur la couche RAM actuelle.
+Any change you make now (installing packages, editing files) ||| Toute modification faite maintenant (installation de paquets, édition de fichiers)
+still writes to RAM, not disk, and will be lost — even though ||| s'écrit toujours en RAM et non sur le disque, et sera perdue — même si
+the disable itself is confirmed. Reboot FIRST, then make changes. ||| la désactivation elle-même est confirmée. Redémarrez D'ABORD, puis faites vos modifications.
+DRY-RUN: would prompt to reboot now. ||| SIMULATION : proposerait de redémarrer maintenant.
+Reboot now to return to the disk-backed root? ||| Redémarrer maintenant pour revenir à la racine sur disque ?
+Rebooting... ||| Redémarrage...
+Not rebooting now — remember to reboot BEFORE making any ||| Pas de redémarrage maintenant — pensez à redémarrer AVANT toute
+changes, or they will be lost exactly like before. ||| modification, sinon elle sera perdue exactement comme avant.
+Refusing to bind-mount over '{1}' — too dangerous to shadow. ||| Refus de faire un bind-mount sur '{1}' — trop dangereux à masquer.
+Target must be an absolute path: '{1}' ||| La cible doit être un chemin absolu : '{1}'
+Source must be an absolute path: '{1}' ||| La source doit être un chemin absolu : '{1}'
+Could not determine the filesystem backing '{1}' — refusing rather than guessing. ||| Impossible de déterminer le système de fichiers de '{1}' — refus plutôt que de deviner.
+Persistent path for '{1}' already configured — skipping. ||| Chemin persistant de '{1}' déjà configuré — ignoré.
+DRY-RUN: would migrate '{1}' → '{2}' (if needed), write {3}, enable it, and record the pair in {4}. ||| SIMULATION : migrerait '{1}' → '{2}' (si nécessaire), écrirait {3}, l'activerait et enregistrerait la paire dans {4}.
+'{1}' is already a mountpoint — assuming a previous migration; not touching data. ||| '{1}' est déjà un point de montage — migration précédente supposée ; les données ne sont pas touchées.
+Migrating existing data: '{1}' → '{2}' ||| Migration des données existantes : '{1}' → '{2}'
+No existing data at '{1}' — starting fresh. ||| Aucune donnée existante dans '{1}' — départ à neuf.
+Failed to enable/start {1} — reverting the data move. ||| Échec de l'activation/démarrage de {1} — annulation du déplacement des données.
+{1} reports enabled but '{2}' is not a mountpoint — check 'systemctl status {3}'. ||| {1} se dit activé mais '{2}' n'est pas un point de montage — vérifiez 'systemctl status {3}'.
+Persistent path active: {1} → {2} ({3}) ||| Chemin persistant actif : {1} → {2} ({3})
+DRY-RUN: would disable {1}, optionally move '{2}' back to '{3}', and drop the pair from {4}. ||| SIMULATION : désactiverait {1}, remettrait éventuellement '{2}' dans '{3}' et retirerait la paire de {4}.
+Move data from '{1}' back to '{2}' now? ||| Remettre maintenant les données de '{1}' dans '{2}' ?
+'{1}' is not empty — not overwriting. Data left at '{2}'; move it manually. ||| '{1}' n'est pas vide — pas d'écrasement. Données laissées dans '{2}' ; déplacez-les à la main.
+Moved '{1}' → '{2}'. ||| '{1}' → '{2}' déplacé.
+Data left at '{1}' — '{2}' is now just an empty directory. ||| Données laissées dans '{1}' — '{2}' n'est plus qu'un dossier vide.
+Persistent path removed for '{1}'. ||| Chemin persistant supprimé pour '{1}'.
+Persistent paths for RAM mode ||| Chemins persistants pour le mode RAM
+These bind-mounts keep a chosen app's mutable state on real disk, ||| Ces bind-mounts gardent sur le vrai disque les données modifiables d'une application choisie,
+Currently configured: ||| Actuellement configurés :
+  [active] {1} → {2} ||| [actif] {1} → {2}
+  [INACTIVE — mount unit missing or not mounted] {1} → {2} ||| [INACTIF — unité de montage absente ou non montée] {1} → {2}
+  (none) ||| (aucun)
+Detected apps eligible for a preset pair: ||| Applications détectées pouvant utiliser une paire prédéfinie :
+  → Persist {1} ({2} → {3})? ||| → Rendre {1} persistant ({2} → {3}) ?
+  (none detected, or all already configured) ||| (aucune détectée, ou toutes déjà configurées)
+Add a custom path pair (an app not in the preset list)? ||| Ajouter une paire de chemins personnalisée (application hors de la liste prédéfinie) ?
+    Source (on a mount genuinely separate from /, e.g. /home/myapp-data IF /home is its own mount on this host): ||| Source (sur un montage réellement distinct de /, par ex. /home/mon-app SI /home est un montage à part sur cet hôte) :
+    Target (what the app expects, e.g. /var/lib/myapp): ||| Cible (ce qu'attend l'application, par ex. /var/lib/monapp) :
+Empty source or target — skipping custom pair. ||| Source ou cible vide — paire personnalisée ignorée.
+Remove one of the currently configured pairs? ||| Supprimer l'une des paires actuellement configurées ?
+  → Remove {1} → {2}? ||| → Supprimer {1} → {2} ?
+Tune Server (free edition) ||| Tune Server (édition gratuite)
+Install Tune Server (free edition; premium options are unlocked inside Tune)? ||| Installer Tune Server (édition gratuite ; les options premium se débloquent dans Tune) ?
+Skipping Tune Server install. ||| Installation de Tune Server ignorée.
+Install the Diretta-enabled build (lets Tune play to a Diretta target; x86_64 only)? ||| Installer la version avec Diretta (permet à Tune de jouer vers une cible Diretta ; x86_64 uniquement) ?
+The Diretta build of Tune Server is x86_64 only (this host: {1}). ||| La version Diretta de Tune Server n'existe qu'en x86_64 (cet hôte : {1}).
+The Diretta build needs glibc 2.38 or newer (this host: {1}). ||| La version Diretta exige glibc 2.38 ou plus récent (cet hôte : {1}).
+Tune Server version (empty = latest published): ||| Version de Tune Server (vide = dernière publiée) :
+Invalid version '{1}' (expected X.Y.Z or X.Y.Z-rcN). ||| Version invalide '{1}' (attendu : X.Y.Z ou X.Y.Z-rcN).
+Web port (empty = 8888): ||| Port web (vide = 8888) :
+Invalid port '{1}'. ||| Port invalide '{1}'.
+Music folder, absolute path (optional — can be set later in Tune → Settings): ||| Dossier de musique, chemin absolu (facultatif — réglable plus tard dans Tune → Réglages) :
+Music folder must be an absolute path without spaces or '..' (got '{1}'). ||| Le dossier de musique doit être un chemin absolu sans espaces ni '..' (reçu : '{1}').
+Music folder not found: {1} ||| Dossier de musique introuvable : {1}
+Cannot determine the latest Tune Server version ({1}). Check the network or set UA_TUNE_VERSION. ||| Impossible de déterminer la dernière version de Tune Server ({1}). Vérifiez le réseau ou définissez UA_TUNE_VERSION.
+Tune Server version: {1}{2} ||| Version de Tune Server : {1}{2}
+DRY-RUN: would download {1}/{2}/install-tune-server.sh and run: bash install-tune-server.sh {3} ||| SIMULATION : téléchargerait {1}/{2}/install-tune-server.sh et exécuterait : bash install-tune-server.sh {3}
+DRY-RUN: would also offer to mount a network (SMB) music share read-only under {1}/ (UA_TUNE_SMB=Y). ||| SIMULATION : proposerait aussi de monter un partage musical réseau (SMB) en lecture seule sous {1}/ (UA_TUNE_SMB=Y).
+minisign could not be installed: the release signature will NOT be verified (checksum only). ||| minisign n'a pas pu être installé : la signature de la version ne sera PAS vérifiée (somme de contrôle seulement).
+Downloading {1}/{2}/install-tune-server.sh ||| Téléchargement de {1}/{2}/install-tune-server.sh
+Download failed. ||| Échec du téléchargement.
+Unexpected content for install-tune-server.sh — refusing to run it. ||| Contenu inattendu pour install-tune-server.sh — refus de l'exécuter.
+Tune's installer failed (see its output above). Nothing else was changed by this module. ||| L'installateur de Tune a échoué (voir sa sortie ci-dessus). Ce module n'a rien changé d'autre.
+Could not record the installed Tune version in {1} (the Updates page will not know it). ||| Impossible d'enregistrer la version de Tune installée dans {1} (la page Mises à jour ne la connaîtra pas).
+NAS name or IP address (e.g. nas or 192.168.1.20): ||| Nom ou adresse IP du NAS (ex. nas ou 192.168.1.20) :
+Invalid NAS name '{1}'. ||| Nom de NAS invalide '{1}'.
+NAS user name (empty = guest access, no password): ||| Nom d'utilisateur du NAS (vide = accès invité, sans mot de passe) :
+Invalid user name. ||| Nom d'utilisateur invalide.
+Looking for shares on {1}… ||| Recherche des partages sur {1}…
+Which share holds your music? (number or name): ||| Quel partage contient votre musique ? (numéro ou nom) :
+Share name: ||| Nom du partage :
+Invalid share name '{1}'. ||| Nom de partage invalide '{1}'.
+Local folder to mount it on [{1}/music]: ||| Dossier local où le monter [{1}/music] :
+The mount folder must be directly under {1}/. ||| Le dossier de montage doit être directement sous {1}/.
+Mounted, but the 'tune' account cannot read {1} — check the share's permissions on the NAS. ||| Monté, mais le compte 'tune' ne peut pas lire {1} — vérifiez les droits du partage sur le NAS.
+Network music mounted: //{1}/{2} -> {3} (read-only, mounted on first use). ||| Musique réseau montée : //{1}/{2} -> {3} (lecture seule, montée au premier accès).
+In Tune → Settings, add {1} as a music folder. ||| Dans Tune → Réglages, ajoutez {1} comme dossier de musique.
+The network music share was NOT set up. Re-run this module later (sudo ./setup.sh --only install-tune-server) to try again. ||| Le partage musical réseau n'a PAS été configuré. Relancez ce module plus tard (sudo ./setup.sh --only install-tune-server) pour réessayer.
+Is your music on a NAS / network share (SMB)? Tune cannot mount it itself, so this wizard does it for you. ||| Votre musique est-elle sur un NAS / partage réseau (SMB) ? Tune ne peut pas le monter lui-même : cet assistant le fait pour vous.
+Network share setup failed (unattended). ||| La configuration du partage réseau a échoué (mode non interactif).
+Let the Tune service read {1}? (read-only access for the 'tune' account) ||| Autoriser le service Tune à lire {1} ? (accès en lecture seule pour le compte 'tune')
+Tune Server: http://{1}:{2}/ ||| Tune Server : http://{1}:{2}/
+Update the Diretta build by re-running this module (sudo ./setup.sh --only install-tune-server), not from Tune's in-app updater. ||| Mettez à jour la version Diretta en relançant ce module (sudo ./setup.sh --only install-tune-server), pas depuis la mise à jour intégrée à Tune.
+Web UI (updates) ||| Interface web (mises à jour)
+Install the optional web UI to check/apply updates from a browser? ||| Installer l'interface web facultative pour vérifier/appliquer les mises à jour depuis un navigateur ?
+Skipping web UI. ||| Interface web ignorée.
+Build options for DRUP rebuilds (default LLVM=1 = Clang+LTO; empty = plain build): ||| Options de compilation pour les recompilations de DRUP (défaut LLVM=1 = Clang+LTO ; vide = compilation simple) :
+Build options for slim2Diretta rebuilds (default LLVM=1): ||| Options de compilation pour les recompilations de slim2Diretta (défaut LLVM=1) :
+Finalize — sanity check ||| Finalisation — contrôle de cohérence
+  [OK] {1} ||| [OK] {1}
+Reboot required ||| Redémarrage nécessaire
+Apply kernel-rt, the new GRUB cmdline, tmpfs mounts, and NIC MTU by rebooting. ||| Redémarrez pour appliquer kernel-rt, la nouvelle ligne de commande GRUB, les montages tmpfs et le MTU de la carte réseau.
+After reboot, verify with: ||| Après le redémarrage, vérifiez avec :
+    uname -r                          # should contain 'rt' ||| uname -r                          # doit contenir 'rt'
+    cat /proc/cmdline                 # should contain isolcpus / nohz_full / rcu_nocbs ||| cat /proc/cmdline                 # doit contenir isolcpus / nohz_full / rcu_nocbs
+    systemctl status diretta-renderer # if you installed DRUP ||| systemctl status diretta-renderer # si vous avez installé DRUP
+    systemctl status slim2diretta     # if you installed slim2Diretta ||| systemctl status slim2diretta     # si vous avez installé slim2Diretta
+DRY-RUN: not offering to reboot. ||| SIMULATION : pas de proposition de redémarrage.
+Reboot now? ||| Redémarrer maintenant ?
+Rebooting… ||| Redémarrage…
+Reboot skipped. Run 'sudo reboot' yourself when you're ready. ||| Redémarrage ignoré. Lancez 'sudo reboot' vous-même quand vous serez prêt.
+Unknown argument: {1} ||| Argument inconnu : {1}
+Answers file not readable: {1} ||| Fichier de réponses illisible : {1}
+This script must be run as root (use sudo). ||| Ce script doit être exécuté en root (utilisez sudo).
+Running in --dry-run mode. No changes will be applied. ||| Mode --dry-run : aucune modification ne sera appliquée.
+Done. See {1} for the full log. ||| Terminé. Voir {1} pour le journal complet.
+Please answer yes or no. ||| Répondez par oui ou non.
+Please answer 1 or 2. ||| Répondez 1 ou 2.
+Invalid choice. Enter a number between 1 and {1}. ||| Choix invalide. Saisissez un nombre entre 1 et {1}.
+What do you want to do? ||| Que voulez-vous faire ?
+Full install ||| Installation complète
+all modules in order (recommended) ||| tous les modules dans l'ordre (recommandé)
+(no description) ||| (sans description)
+Exit ||| Quitter
+How do you want to run the setup? ||| Comment voulez-vous exécuter l'installation ?
+1) In a web browser  (from another device on your network — recommended if you are new to this) ||| 1) Dans un navigateur web  (depuis un autre appareil de votre réseau — recommandé si vous débutez)
+2) In this terminal ||| 2) Dans ce terminal
+[unattended] {1} -> {2} ||| [non interactif] {1} -> {2}
+Unknown argument: {1} ||| Argument inconnu : {1}
+Executing: {1} ||| Exécution : {1}
+verify hard pre-conditions and install the small set of CLI ||| vérifie les prérequis stricts et installe le petit jeu d'outils en ligne de commande
+install the PREEMPT_RT kernel (@kernel-vanilla/stable) and ||| installe le noyau PREEMPT_RT (@kernel-vanilla/stable) et
+apply system-level tuning via the DRUP tuner script. ||| applique le réglage système via le script tuner de DRUP.
+optionally rename NICs by MAC for stable names ||| renomme éventuellement les cartes réseau par adresse MAC pour des noms stables
+minimise disk activity during playback. ||| réduit l'activité disque pendant la lecture.
+disable services an audiophile playback host never needs. ||| désactive les services dont un hôte de lecture audiophile n'a jamais besoin.
+pin CPU to performance, disable turbo/boost, disable ||| verrouille le CPU en performance, désactive turbo/boost, désactive
+bump global kernel socket-buffer limits. ||| augmente les limites globales des tampons de sockets du noyau.
+install tuned and apply latency-performance. ||| installe tuned et applique latency-performance.
+turn swap off on an audiophile playback host. ||| désactive le swap sur un hôte de lecture audiophile.
+orchestrate the DirettaRendererUPnP install. ||| orchestre l'installation de DirettaRendererUPnP.
+orchestrate the slim2Diretta install. ||| orchestre l'installation de slim2Diretta.
+orchestrate the slim2UPnP install. ||| orchestre l'installation de slim2UPnP.
+RAM-mode: full-root-in-RAM via overlayfs or systemd.volatile. ||| mode RAM : racine entière en RAM via overlayfs ou systemd.volatile.
+install Tune Server (free edition) with the Diretta ||| installe Tune Server (édition gratuite) avec la sortie Diretta
+optional web UI: check for and apply updates of DRUP, ||| interface web facultative : vérifie et applique les mises à jour de DRUP,
+sanity-check the host state and offer a reboot. ||| contrôle l'état de l'hôte et propose un redémarrage.
+Generating {1} (static {2}{3}, matches Name={4}) ||| Génération de {1} (statique {2}{3}, correspond à Name={4})
+Pointing dracut's build tmpdir at /tmp (see comment above /var/tmp's tmpfs size) via {1} ||| Le dossier temporaire de compilation de dracut est redirigé vers /tmp (voir le commentaire au-dessus de la taille du tmpfs de /var/tmp) via {1}
+DRY-RUN: would set INTERFACE={1}, TARGET_INTERFACE={2}, TARGET=1 ||| SIMULATION : définirait INTERFACE={1}, TARGET_INTERFACE={2}, TARGET=1
+DRY-RUN: would set TARGET=1, TARGET_INTERFACE={1} ||| SIMULATION : définirait TARGET=1, TARGET_INTERFACE={1}
+Could not resolve the target BLS entry via saved_entry — falling back to 'grubby --info DEFAULT', which is ambiguous if multiple entries share the same kernel path. ||| Impossible de déterminer l'entrée BLS cible via saved_entry — repli sur 'grubby --info DEFAULT', ambigu si plusieurs entrées partagent le même chemin de noyau.
+Cannot resolve the target boot entry (grubenv unreadable or saved_entry missing) — refusing to guess which file to edit. ||| Impossible de déterminer l'entrée de démarrage cible (grubenv illisible ou saved_entry absent) — refus de deviner quel fichier modifier.
+Verification failed: '{1}' is NOT present in the entry that will actually boot next. Check for duplicate kernel paths with: grubby --info=ALL | grep -E 'kernel=|args=' ||| Vérification échouée : '{1}' n'est PAS présent dans l'entrée qui démarrera réellement. Cherchez des chemins de noyau en double avec : grubby --info=ALL | grep -E 'kernel=|args='
+Verification failed: '{1}' is STILL present in the entry that will actually boot next. Check for duplicate kernel paths with: grubby --info=ALL | grep -E 'kernel=|args=' ||| Vérification échouée : '{1}' est ENCORE présent dans l'entrée qui démarrera réellement. Cherchez des chemins de noyau en double avec : grubby --info=ALL | grep -E 'kernel=|args='
+  estimated required : {1} MiB (dracut briefly needs the old and the new image on disk at the same time, plus margin) ||| nécessaire estimé : {1} Mio (dracut a brièvement besoin de l'ancienne et de la nouvelle image sur le disque en même temps, plus une marge)
+dracut writes the rebuilt initramfs to a .tmp file next to the existing one before replacing it — free space must cover both at once. This is the most common cause of a 'No space left on device' failure from dracut/zstd here. ||| dracut écrit l'initramfs reconstruit dans un fichier .tmp à côté de l'ancien avant de le remplacer — la place libre doit couvrir les deux à la fois. C'est la cause la plus fréquente d'un échec « No space left on device » de dracut/zstd ici.
+  sudo dnf autoremove ||| sudo dnf autoremove
+Boot space check: {1} MiB free on /boot, ~{2} MiB estimated required for the rebuild — OK. ||| Contrôle de la place : {1} Mio libres sur /boot, ~{2} Mio estimés nécessaires pour la reconstruction — OK.
+dracut -f failed (exit {1}) — initramfs not rebuilt. ||| dracut -f a échoué (code {1}) — initramfs non reconstruit.
+Failed to remove '{1}' — RAM mode may still be active on next boot. Do not make changes until this is resolved; inspect: grubby --info=ALL | grep -E 'kernel=|args=' ||| Échec du retrait de '{1}' — le mode RAM peut rester actif au prochain démarrage. Ne faites aucune modification avant d'avoir réglé cela ; inspectez : grubby --info=ALL | grep -E 'kernel=|args='
+'{1}' is on the SAME filesystem as / ({2}) — RAM-mode overlay would wrap it along with everything else under /. This pair would report success and findmnt would show it 'active', but the data would still vanish on reboot: a false sense of protection. Point this at a genuinely separate mount (a dedicated partition/subvolume for persistent app data) — a path merely starting with /home is not enough unless /home is itself actually a separate mount on this host. ||| '{1}' est sur le MÊME système de fichiers que / ({2}) — la surcouche du mode RAM l'envelopperait avec tout le reste sous /. Cette paire semblerait réussie et findmnt l'afficherait « active », mais les données disparaîtraient quand même au redémarrage : une fausse impression de protection. Pointez vers un montage réellement distinct (une partition/un sous-volume dédié aux données persistantes) — un chemin qui commence simplement par /home ne suffit pas, sauf si /home est vraiment un montage séparé sur cet hôte.
+Both '{1}' and '{2}' already have content — refusing to guess which one is authoritative. Resolve manually (merge or empty one side), then retry. ||| '{1}' et '{2}' contiennent déjà des données — refus de deviner laquelle fait foi. Réglez cela à la main (fusionnez ou videz un côté), puis réessayez.
+These bind-mounts keep a chosen app's mutable state on real disk, so it survives reboots even with RAM mode (volatile or overlay) enabled. ||| Ces bind-mounts gardent sur le vrai disque les données modifiables d'une application choisie, qui survivent donc aux redémarrages même avec le mode RAM (volatile ou overlay) activé.
+installer sha256: {1} ||| sha256 de l'installateur : {1}
+Could not mount //{1}/{2}: {3} ||| Impossible de monter //{1}/{2} : {3}
+Token:   {1} ||| Code d'accès :   {1}
+Unattended: UA_{1}='{2}' keeps being rejected by its prompt loop — aborting instead of spinning. ||| Mode non interactif : UA_{1}='{2}' est sans cesse refusé par sa boucle de saisie — abandon plutôt que de tourner en rond.
+The NAS refused the user name or password. ||| Le NAS a refusé le nom d'utilisateur ou le mot de passe.
+The NAS could not be reached: check its name or IP address and that it is switched on. ||| Le NAS est injoignable : vérifiez son nom ou son adresse IP et qu'il est allumé.
+The NAS and this PC do not agree on an SMB version. ||| Le NAS et ce PC ne s'accordent pas sur une version de SMB.
+Password of that NAS account (not shown): ||| Mot de passe de ce compte du NAS (non affiché) :
+kernel-rt installed; default boot entry: {1} ||| kernel-rt installé ; entrée de démarrage par défaut : {1}
+kernel-rt installed but default boot entry is not -rt: {1} ||| kernel-rt installé mais l'entrée de démarrage par défaut n'est pas -rt : {1}
+kernel-rt not installed ||| kernel-rt non installé
+DRUP tuner artefacts present (cpu-performance-diretta*.service) ||| éléments du tuner DRUP présents (cpu-performance-diretta*.service)
+DRUP tuner artefacts not detected (module 02 skipped?) ||| éléments du tuner DRUP non détectés (module 02 ignoré ?)
+Network stack: NetworkManager ||| Pile réseau : NetworkManager
+Network stack: systemd-networkd ||| Pile réseau : systemd-networkd
+Both NM and networkd active — broken state ||| NM et networkd tous deux actifs — état incohérent
+Neither NetworkManager nor systemd-networkd active ||| Ni NetworkManager ni systemd-networkd n'est actif
+journald: Storage=volatile drop-in installed ||| journald : fichier Storage=volatile installé
+journald: volatile drop-in not installed (module 04 skipped?) ||| journald : fichier volatile non installé (module 04 ignoré ?)
+tmpfs entries for /var/log and/or /var/tmp in /etc/fstab ||| entrées tmpfs pour /var/log et/ou /var/tmp dans /etc/fstab
+no tmpfs entries in fstab (optional — user declined or module 04 skipped) ||| aucune entrée tmpfs dans fstab (facultatif — refusé par l'utilisateur ou module 04 ignoré)
+RAM mode: volatile configured (systemd.volatile=state) ||| Mode RAM : volatile configuré (systemd.volatile=state)
+RAM mode: LIVE this boot — /var on tmpfs ||| Mode RAM : ACTIF à ce démarrage — /var en tmpfs
+RAM mode: not yet live — reboot to activate ||| Mode RAM : pas encore actif — redémarrez pour l'activer
+RAM mode: overlayfs configured (dracut module present) ||| Mode RAM : overlayfs configuré (module dracut présent)
+RAM mode: audiophile.overlay=1 in cmdline but dracut conf missing — re-run module 13 ||| Mode RAM : audiophile.overlay=1 dans la ligne de commande mais configuration dracut absente — relancez le module 13
+RAM mode: LIVE this boot — root is overlay ({1} MiB RAM, {2} MiB rootfs, {3} MiB headroom) ||| Mode RAM : ACTIF à ce démarrage — la racine est en overlay ({1} Mio de RAM, {2} Mio de racine, {3} Mio de marge)
+RAM mode not enabled (module 13 skipped or disabled) — {1} MiB available if enabled ||| Mode RAM non activé (module 13 ignoré ou désactivé) — {1} Mio disponibles s'il est activé
+audiophile-cpu-states.service enabled ||| audiophile-cpu-states.service activé
+audiophile-cpu-states.service not enabled (module 06 skipped?) ||| audiophile-cpu-states.service non activé (module 06 ignoré ?)
+firewalld is active (kept by user choice) ||| firewalld est actif (conservé au choix de l'utilisateur)
+firewalld inactive ||| firewalld inactif
+SELinux: Disabled (runtime + /etc/selinux/config) ||| SELinux : désactivé (à chaud + /etc/selinux/config)
+SELinux: Permissive (effective; reboot to apply persistent config) ||| SELinux : permissif (effectif ; redémarrez pour appliquer la configuration permanente)
+SELinux: Enforcing (kept by user choice) ||| SELinux : Enforcing (conservé au choix de l'utilisateur)
+SELinux: state '{1}' ||| SELinux : état '{1}'
+socket buffer sysctl drop-in installed ||| fichier sysctl des tampons de sockets installé
+socket buffer drop-in absent (module 07 skipped?) ||| fichier des tampons de sockets absent (module 07 ignoré ?)
+vm.swappiness sysctl drop-in installed ||| fichier sysctl vm.swappiness installé
+vm.swappiness drop-in absent (module 09 skipped?) ||| fichier vm.swappiness absent (module 09 ignoré ?)
+tuned profile: latency-performance ||| profil tuned : latency-performance
+tuned profile is '{1}' (expected latency-performance) ||| le profil tuned est '{1}' (latency-performance attendu)
+tuned not installed (module 08 skipped?) ||| tuned non installé (module 08 ignoré ?)
+swap is currently active — fstab changes apply on reboot ||| le swap est actuellement actif — les changements de fstab s'appliquent au redémarrage
+no active swap ||| aucun swap actif
+NIC {1}: MTU {2} (jumbo) ||| Carte {1} : MTU {2} (jumbo)
+no NIC with jumbo MTU detected — Diretta link will use 1500 bytes ||| aucune carte avec MTU jumbo détectée — le lien Diretta utilisera 1500 octets
+diretta-renderer.service enabled (DRUP) ||| diretta-renderer.service activé (DRUP)
+diretta-renderer.service installed but not enabled/active ||| diretta-renderer.service installé mais non activé/actif
+DirettaRendererUPnP not installed (module 10 skipped) ||| DirettaRendererUPnP non installé (module 10 ignoré)
+slim2diretta.service enabled ||| slim2diretta.service activé
+slim2diretta.service installed but not enabled ||| slim2diretta.service installé mais non activé
+slim2Diretta not installed (module 11 skipped) ||| slim2Diretta non installé (module 11 ignoré)
+slim2upnp.service enabled ||| slim2upnp.service activé
+slim2upnp.service installed but not enabled ||| slim2upnp.service installé mais non activé
+slim2UPnP not installed (module 12 skipped) ||| slim2UPnP non installé (module 12 ignoré)

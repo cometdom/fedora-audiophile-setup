@@ -36,7 +36,8 @@ _log() {
     local color="$1" prefix="$2"; shift 2
     local msg="$*"
     local ts; ts=$(date '+%H:%M:%S')
-    echo -e "${color}[${ts}] ${prefix}${C_RESET} ${msg}"
+    _tx "$msg"      # console in the chosen language; the log FILE below stays English (support)
+    echo -e "${color}[${ts}] ${prefix}${C_RESET} ${_TX}"
     if [[ -n "${LOG_FILE:-}" ]]; then
         echo "[$(date -Iseconds)] ${prefix} ${msg}" >> "$LOG_FILE"
     fi
@@ -113,6 +114,7 @@ unattended_answer() {
 # the captured answer), never read.
 resolve_input() {
     local key="$1" prompt="$2" default="${3:-}" answer
+    _tx "$prompt"; prompt="$_TX"
     if [[ "${UNATTENDED:-0}" -eq 1 ]]; then
         _UA_SERVED[$key]=$(( ${_UA_SERVED[$key]:-0} + 1 ))
         if (( ${_UA_SERVED[$key]} >= 3 )); then
@@ -138,6 +140,8 @@ ask_yes_no() {
     local key="${3:-}"
     local hint answer
     [[ "$default" == "Y" ]] && hint="[Y/n]" || hint="[y/N]"
+    _tx "$prompt"; local prompt_t="$_TX"
+    local hint_t; hint_t="$(_yn_hint "$default")"
 
     if [[ "${UNATTENDED:-0}" -eq 1 ]]; then
         answer="$default"
@@ -146,20 +150,20 @@ ask_yes_no() {
             override="$(unattended_answer "$key")"
             answer="${override:-$default}"
         fi
-        log_info "[unattended] ${prompt} ${hint} -> ${answer}${key:+ (UA_${key})}"
+        log_info "[unattended] ${prompt_t} ${hint} -> ${answer}${key:+ (UA_${key})}"
         case "$answer" in
-            [Yy]|[Yy][Ee][Ss]) return 0 ;;
-            *)                 return 1 ;;
+            [Yy]|[Yy][Ee][Ss]|[Oo]|[Oo][Uu][Ii]) return 0 ;;
+            *)                                   return 1 ;;
         esac
     fi
 
     while true; do
-        read -r -p "$prompt $hint " answer
+        read -r -p "$prompt_t $hint_t " answer
         answer="${answer:-$default}"
         case "$answer" in
-            [Yy]|[Yy][Ee][Ss]) return 0 ;;
-            [Nn]|[Nn][Oo])     return 1 ;;
-            *) echo "Please answer yes or no." ;;
+            [Yy]|[Yy][Ee][Ss]|[Oo]|[Oo][Uu][Ii]) return 0 ;;
+            [Nn]|[Nn][Oo]|[Nn][Oo][Nn])           return 1 ;;
+            *) _tx "Please answer yes or no."; echo "$_TX" ;;
         esac
     done
 }
@@ -666,24 +670,28 @@ show_menu_and_dispatch() {
     done
 
     echo
-    echo "What do you want to do?"
+    _tx "What do you want to do?"; echo "$_TX"
     echo
-    printf "  %2d) %-*s   %s\n" 1 "$maxw" "Full install" "all modules in order (recommended)"
+    local t_full t_all t_nodesc t_exit
+    _tx "Full install"; t_full="$_TX"; _tx "all modules in order (recommended)"; t_all="$_TX"
+    _tx "(no description)"; t_nodesc="$_TX"; _tx "Exit"; t_exit="$_TX"
+    printf "  %2d) %-*s   %s\n" 1 "$maxw" "$t_full" "$t_all"
     local i=2 path desc num
     for n in "${names[@]}"; do
         path=$(resolve_module_path "$n")
         num=$(basename "$path" | sed -E 's/^([0-9]+)-.*/\1/')
         desc=$(module_description "$path")
-        printf "  %2d) %-*s — %s\n" "$i" "$maxw" "$num $n" "${desc:-(no description)}"
+        _tx "${desc:-(no description)}"; desc="$_TX"
+        printf "  %2d) %-*s — %s\n" "$i" "$maxw" "$num $n" "${desc:-$t_nodesc}"
         i=$((i+1))
     done
     local exit_idx=$i
-    printf "  %2d) %-*s\n" "$exit_idx" "$maxw" "Exit"
+    printf "  %2d) %-*s\n" "$exit_idx" "$maxw" "$t_exit"
     echo
 
     local choice
     while true; do
-        read -r -p "Choose [1]: " choice
+        _tx "Choose [1]: "; read -r -p "$_TX" choice
         choice="${choice:-1}"
         if [[ "$choice" == "1" ]]; then
             run_all_modules
@@ -695,6 +703,6 @@ show_menu_and_dispatch() {
             log_info "Bye."
             exit 0
         fi
-        echo "Invalid choice. Enter a number between 1 and ${exit_idx}."
+        _tx "Invalid choice. Enter a number between 1 and ${exit_idx}."; echo "$_TX"
     done
 }
