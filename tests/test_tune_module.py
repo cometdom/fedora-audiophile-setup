@@ -4,11 +4,15 @@ import json, os, stat, subprocess, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-API = json.dumps([
-    {"tag_name": "v1.0.0-rc22", "draft": True, "prerelease": False},
-    {"tag_name": "v1.0.0-rc21", "draft": False, "prerelease": False},
-    {"tag_name": "v1.0.0-rc20", "draft": False, "prerelease": False},
-])
+def rel(tag, draft=False, pre=False, diretta=True):
+    assets = [{"name": "install-tune-server.sh"}, {"name": f"tune-server-v{tag[1:]}-linux-x86_64.tar.gz"}]
+    if diretta:
+        assets.append({"name": f"tune-server-v{tag[1:]}-diretta-linux-x64-glibc2.38.tar.gz"})
+    return {"tag_name": tag, "draft": draft, "prerelease": pre, "assets": assets}
+
+
+API = json.dumps([rel("v1.0.0-rc22", draft=True), rel("v1.0.0-rc21"), rel("v1.0.0-rc20")])
+API_NEWEST_NO_DIRETTA = json.dumps([rel("v1.0.0-rc22", diretta=False), rel("v1.0.0-rc21"), rel("debloquer-tune-v1", pre=True)])
 FAKE_INSTALLER = "#!/usr/bin/env bash\necho \"INSTALLER-ARGS: $*\" >> \"$STUB_LOG\"\nexit ${FAKE_RC:-0}\n"
 
 
@@ -80,6 +84,16 @@ esac''')
     def test_non_script_refused(self):
         r, log = self.run_module(script="<html>404</html>")
         self.assertNotEqual(r.returncode, 0); self.assertNotIn("INSTALLER-ARGS", log)
+
+    def test_diretta_picks_newest_release_that_has_it(self):
+        r, log = self.run_module(api=API_NEWEST_NO_DIRETTA)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("INSTALLER-ARGS: --version 1.0.0-rc21 --diretta", log)          # rc22 has no Diretta archive
+
+    def test_without_diretta_takes_the_newest_release(self):
+        r, log = self.run_module({"TUNE_DIRETTA": "N"}, api=API_NEWEST_NO_DIRETTA)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("INSTALLER-ARGS: --version 1.0.0-rc22\n", log)
 
     def test_cannot_resolve_latest(self):
         r, _ = self.run_module(api="[]")

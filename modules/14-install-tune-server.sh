@@ -86,16 +86,24 @@ fi
 
 # --- Latest version (same source as the official installer) -------------------
 
+# Newest published release; when the Diretta build is wanted, the newest one
+# that actually ships the Diretta archive (older releases, and possibly a future
+# one, do not — the official installer would refuse them).
 _ts_latest() {
     curl -fsSL --retry 3 --max-time 20 "$_TS_API" 2>/dev/null | python3 -I -c '
 import json, re, sys
+want_diretta = sys.argv[1] == "1"
 try:
     for r in json.load(sys.stdin):
         t = r.get("tag_name", "")
-        if not r.get("draft") and not r.get("prerelease") and re.fullmatch(r"v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", t):
-            print(t.lstrip("v")); break
+        if r.get("draft") or r.get("prerelease") or not re.fullmatch(r"v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", t):
+            continue
+        names = [a.get("name", "") for a in r.get("assets", []) if isinstance(a, dict)]
+        if want_diretta and not any("diretta-linux-x64" in n and n.endswith(".tar.gz") for n in names):
+            continue
+        print(t.lstrip("v")); break
 except Exception:
-    pass'
+    pass' "$_ts_diretta"
 }
 
 if [[ -z "$_ts_version" ]]; then
