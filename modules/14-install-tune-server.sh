@@ -15,6 +15,9 @@
 # build embeds its own SDK: the Diretta Host SDK is NOT needed for it (it is
 # only needed to build DirettaRendererUPnP / slim2Diretta).
 #
+# Prerequisite added here: samba-client (SMB access to network music shares),
+# installed only if missing.
+#
 # Premium options are unlocked inside Tune Server itself; nothing about
 # licences or payment lives in this repository.
 #
@@ -129,12 +132,17 @@ if [[ "${DRY_RUN:-0}" -eq 1 ]]; then
     return 0 2>/dev/null || exit 0
 fi
 
-# --- Prerequisites: signature check must be possible ---------------------------
+# --- Prerequisites: samba-client + signature check must be possible ---------------------------
 #
 # Without minisign the official installer only verifies the SHA-256 (protects
 # against a corrupt file, not against a compromised server).
 
 run_cmd dnf -y install curl tar python3
+
+# Samba client: Tune Server needs it to reach music on network (SMB/CIFS) shares.
+if ! has_package samba-client; then
+    run_cmd dnf -y install samba-client
+fi
 if ! has_package minisign; then
     run_cmd dnf -y install minisign \
         || log_warn "minisign could not be installed: the release signature will NOT be verified (checksum only)."

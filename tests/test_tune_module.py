@@ -65,6 +65,15 @@ esac''')
         r, _ = self.run_module(rc="1", extra_env={"TUNE_STATE_FILE": str(st)})
         self.assertNotEqual(r.returncode, 0); self.assertFalse(st.exists())      # failed installer: no state
 
+    def test_samba_client_installed_only_if_missing(self):
+        r, log = self.run_module()
+        self.assertIn("dnf -y install samba-client", log)
+        self.stub("rpm", 'for a in "$@"; do [ "$a" = samba-client ] && exit 0; done; exit 1')   # already installed
+        self.log.unlink()
+        r, log = self.run_module()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("samba-client", log)
+
     def test_latest_published_and_args_passed(self):
         r, log = self.run_module({"TUNE_PORT": "8889", "TUNE_MUSIC_DIR": str(self.d / "music")})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
