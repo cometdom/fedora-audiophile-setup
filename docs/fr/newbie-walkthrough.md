@@ -273,7 +273,7 @@ sudo dnf -y install git curl mokutil grubby dnf-plugins-core tar
 
 Le SDK Diretta Host est requis pour compiler DRUP et slim2Diretta. Sa licence n'autorise qu'un usage personnel : c'est donc **vous** qui devez en accepter les conditions ; l'assistant ne le fait jamais à votre place.
 
-> **Raccourci — sautez les §9 et §10.** Si vous choisissez l'option **navigateur web** au §11, la page Setup contient une carte *Diretta Host SDK* qui télécharge et décompresse le SDK directement sur le PC audio, après que vous avez coché la case d'acceptation des conditions de Diretta. Pas de `scp`, pas de `tar`. La même carte affiche **Update available** quand Diretta publie un SDK plus récent (voir [Web UI](../en/web-ui.md), en anglais). Poursuivez ci-dessous seulement si vous préférez passer par le terminal.
+> **Raccourci — sautez les §9 et §10.** Si vous choisissez l'option **navigateur web** au §11, la page Setup contient une carte *Diretta Host SDK* qui télécharge et décompresse le SDK directement sur le PC audio, après que vous avez coché la case d'acceptation des conditions de Diretta. Pas de `scp`, pas de `tar`. La même carte affiche **Update available** quand Diretta publie un SDK plus récent (voir [Interface web](web-ui.md)). Poursuivez ci-dessous seulement si vous préférez passer par le terminal.
 
 Sur votre **ordinateur principal** (pas le PC audio) :
 
@@ -320,7 +320,7 @@ Au premier lancement, l'assistant demande **comment vous voulez exécuter l'inst
   2) In this terminal
 ```
 
-- **1 — navigateur web :** l'assistant affiche une adresse du type `http://192.168.1.104:8090/`. Ouvrez-la depuis votre ordinateur ou téléphone sur le même réseau : pas de mot de passe, plus besoin de SSH. La page pose les mêmes questions qu'au §13 (sous forme de boutons Oui/Non), propose le téléchargement du SDK Diretta (§9), l'installation optionnelle de Tune Server, et dispose de boutons **Reboot** / **Shut down**. Quand vous avez terminé, la page se désactive d'elle-même. Voir [Web UI](../en/web-ui.md). Dans ce mode, les §12–§13 ci-dessous correspondent à ce que la page vous montre.
+- **1 — navigateur web :** l'assistant affiche une adresse du type `http://192.168.1.104:8090/`. Ouvrez-la depuis votre ordinateur ou téléphone sur le même réseau : pas de mot de passe, plus besoin de SSH. La page pose les mêmes questions qu'au §13 (sous forme de boutons Oui/Non), propose le téléchargement du SDK Diretta (§9), l'installation optionnelle de Tune Server, et dispose de boutons **Reboot** / **Shut down**. Quand vous avez terminé, la page se désactive d'elle-même. Voir [Interface web](web-ui.md). Dans ce mode, les §12–§13 ci-dessous correspondent à ce que la page vous montre.
 - **2 — terminal :** poursuivez avec le §12. (`sudo ./setup.sh --cli` évite la question.)
 
 En mode terminal, un menu numéroté apparaît.

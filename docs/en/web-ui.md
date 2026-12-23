@@ -1,5 +1,7 @@
 # Web UI (optional)
 
+(**Français :** [interface web](../fr/web-ui.md))
+
 An optional browser page on your LAN with two screens:
 
 - **Setup** — runs this wizard from the browser (no terminal needed after the first command).
@@ -85,4 +87,4 @@ The job log shown in the page is also in `/var/lib/audiophile-ui/job.log`.
 
 ## Roadmap (not implemented)
 
-Optional Tune Server free-edition install; a non-interactive mode for DRUP / slim2Diretta installs (so the *Advanced form* needs no relayed questions).
+Update check for Tune Server in the Updates tab; a non-interactive mode for DRUP / slim2Diretta installs (so the *Advanced form* needs no relayed questions).
