@@ -15,8 +15,8 @@ set -euo pipefail
 
 log_step "Finalize — sanity check"
 
-_fin_ok()   { log_info "  [OK] $*"; }
-_fin_skip() { log_warn "  [--] $*"; }
+_fin_ok()   { _tx "$*"; log_info "  [OK] $_TX"; }
+_fin_skip() { _tx "$*"; log_warn "  [--] $_TX"; }
 
 # --- kernel-rt installed AND default GRUB entry ---
 if has_package kernel-rt && has_package kernel-rt-core; then

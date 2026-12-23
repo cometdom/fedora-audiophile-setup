@@ -1,6 +1,6 @@
 <!-- Translated from EN docs v0.1 — last sync: 2026-05-15 -->
 
-# Guide pas à pas pour débutant — Fedora 43/44 + installation audiophile, à partir de zéro
+# Guide pas à pas pour débutant — Fedora 43/44/45 + installation audiophile, à partir de zéro
 
 > 🇬🇧 This page is also available in **[English](../en/newbie-walkthrough.md)** — or as a [PDF](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-en.pdf).
 > 🇫🇷 Version PDF de cette page française : [newbie-walkthrough-fr.pdf](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-fr.pdf).
@@ -90,7 +90,7 @@ Sur votre **ordinateur principal** (pas le PC audio) :
 
 1. Ouvrez https://fedoraproject.org/server/download dans votre navigateur.
 2. Choisissez **Network Install** (netinst) pour **x86_64**.
-3. Enregistrez le fichier. Son nom ressemble à `Fedora-Server-netinst-x86_64-44-*.iso` (ou `-43-` si vous choisissez délibérément Fedora 43 — l'assistant gère les deux).
+3. Enregistrez le fichier. Son nom ressemble à `Fedora-Server-netinst-x86_64-44-*.iso` (ou `-45-` / `-43-` — l'assistant gère 43, 44 et 45).
 
 > Pourquoi netinst et pas l'image Live ? L'image Live installe une quantité de logiciels que vous retireriez ensuite. Le netinst permet de partir d'une base réellement minimale.
 
@@ -271,7 +271,9 @@ sudo dnf -y install git curl mokutil grubby dnf-plugins-core tar
 
 ## 9. Télécharger le SDK Diretta
 
-Le SDK Diretta Host est requis pour compiler DRUP et slim2Diretta. **Il doit être téléchargé à la main** car sa licence n'autorise qu'un usage personnel.
+Le SDK Diretta Host est requis pour compiler DRUP et slim2Diretta. Sa licence n'autorise qu'un usage personnel : c'est donc **vous** qui devez en accepter les conditions ; l'assistant ne le fait jamais à votre place.
+
+> **Raccourci — sautez les §9 et §10.** Si vous choisissez l'option **navigateur web** au §11, la page Setup contient une carte *Diretta Host SDK* qui télécharge et décompresse le SDK directement sur le PC audio, après que vous avez coché la case d'acceptation des conditions de Diretta. Pas de `scp`, pas de `tar`. La même carte affiche **Update available** quand Diretta publie un SDK plus récent (voir [Interface web](web-ui.md)). Poursuivez ci-dessous seulement si vous préférez passer par le terminal.
 
 Sur votre **ordinateur principal** (pas le PC audio) :
 
@@ -298,7 +300,7 @@ tar --zstd -xf DirettaHostSDK_149_8.tar.zst
 ls -d DirettaHostSDK_*
 ```
 
-Vous devriez voir un dossier nommé `DirettaHostSDK_149` (ou similaire) dans votre dossier personnel. L'assistant le détecte automatiquement à partir de là.
+Vous devriez voir un dossier nommé `DirettaHostSDK_149` (ou similaire) dans votre dossier personnel. L'assistant le détecte automatiquement à partir de là. Si plusieurs SDK sont présents, il compile avec le **plus récent selon son numéro de version** (le nouveau nommage `DirettaHostSDK_0_160_4` est correctement classé au-dessus de l'ancien `DirettaHostSDK_149`).
 
 ## 11. Cloner l'assistant et le lancer
 
@@ -311,7 +313,17 @@ cd fedora-audiophile-setup
 sudo ./setup.sh
 ```
 
-Au premier lancement, un menu numéroté apparaît.
+Au premier lancement, l'assistant demande d'abord **Language / Langue** (English ou Français — choisissez 2 pour le français ; toutes les questions suivantes, en terminal comme dans la page web, sont alors en français). Il demande ensuite **comment vous voulez exécuter l'installation** :
+
+```
+  1) In a web browser  (from another device on your network — recommended if you are new to this)
+  2) In this terminal
+```
+
+- **1 — navigateur web :** l'assistant affiche une adresse du type `http://192.168.1.104:8090/`. Ouvrez-la depuis votre ordinateur ou téléphone sur le même réseau : pas de mot de passe, plus besoin de SSH. La page pose les mêmes questions qu'au §13 (sous forme de boutons Oui/Non), propose le téléchargement du SDK Diretta (§9), l'installation optionnelle de Tune Server, et dispose de boutons **Reboot** / **Shut down**. Quand vous avez terminé, la page se désactive d'elle-même. Voir [Interface web](web-ui.md). Dans ce mode, les §12–§13 ci-dessous correspondent à ce que la page vous montre.
+- **2 — terminal :** poursuivez avec le §12. (`sudo ./setup.sh --cli` évite la question.)
+
+En mode terminal, un menu numéroté apparaît.
 
 ## 12. Parcourir le menu de l'assistant
 
@@ -323,8 +335,10 @@ What do you want to do?
    3) 01 kernel-rt            — install the PREEMPT_RT kernel...
    ...
   15) 13 ram-mode             — RAM-mode: full-root-in-RAM via overlayfs or systemd.volatile
-  16) 99 finalize             — sanity-check + offer reboot
-  17) Exit
+  16) 14 install-tune-server  — Tune Server (free edition, Diretta build)
+  17) 15 web-ui               — optional Updates page
+  18) 99 finalize             — sanity-check + offer reboot
+  19) Exit
 
 Choose [1]:
 ```
@@ -361,6 +375,8 @@ Pour chaque question, la **valeur par défaut** (entre crochets, du type `[Y/n]`
 | 12 install-slim2upnp | `Build from source with Clang + LTO?` | **N** (Entrée) — télécharge un binaire prêt à l'emploi (rapide). Répondez **Y** seulement si vous voulez un build depuis les sources. |
 | 13 ram-mode | `Choice [e/d/p/N]:` | **N** (Entrée) pour une première installation — le mode RAM est une optimisation optionnelle à activer plus tard. Choisissez **E** pour l'activer : **V** (volatile) met uniquement `/var` en RAM (option la plus légère) ; **O** (overlayfs) charge toute la racine en RAM (les écritures n'existent qu'en RAM et sont perdues au redémarrage — pour rendre un changement permanent : Désactiver, redémarrer, modifier sur le disque, Réactiver). Le module affiche la marge mémoire disponible avant de demander ; il faut environ 256 Mio libres minimum. Juste après l'activation, le wizard enchaîne automatiquement sur les questions Persistent paths ci-dessous (ligne `P`) — ce n'est pas une passe séparée à déclencher soi-même. |
 | 13 ram-mode | `Choice [e/d/p/N]:` → **P** (Persistent paths) | Optionnel, indépendant de E/D — à ignorer pour une première installation. Fait un bind-mount des données mutables d'une appli installée (Lyrion Music Server, Tune Server) depuis `/home` vers le chemin qu'elle attend, pour qu'elles survivent aux redémarrages en mode RAM alors que `/var` (ou toute la racine `/` en overlay) ne le fait normalement pas. Le wizard détecte automatiquement les applis installées et propose chacune avec sa propre question Oui/Non ; permet aussi une paire de chemins personnalisée pour toute autre appli. À revisiter une fois LMS ou Tune installé et le mode RAM activé. |
+| 14 install-tune-server | `Install Tune Server (free edition; premium options are unlocked inside Tune)?` | **N** (Entrée) sauf si vous voulez Tune Server sur ce PC. Si **Y** : gardez la version Diretta (**Y**) pour jouer vers une cible Diretta ; laissez la version vide pour la dernière ; le dossier de musique peut aussi être réglé plus tard dans Tune. Vient ensuite **`Is your music on a NAS / network share (SMB)?`** — **Y** si votre musique est sur un NAS : indiquez son nom ou son IP, l'utilisateur et le mot de passe, choisissez le partage dans la liste affichée, et l'assistant le monte pour vous sur `/mnt/music` (ajoutez ce dossier dans Tune → Réglages). Le module lance l'installateur officiel de Tune et n'a **pas** besoin du SDK Diretta. |
+| 15 web-ui | `Install the optional web UI to check/apply updates from a browser?` | **N** (Entrée), ou **Y** si vous voulez une page Updates (DRUP / slim2Diretta / ce dépôt, avec un bouton **Rebuild** après une mise à jour du SDK). Elle est protégée par un jeton affiché à la fin. |
 | 99 finalize | `Reboot now?` | **N** (Entrée) au premier passage — vérifions ce qui est installé avant de redémarrer. |
 
 L'étape de loin la plus longue est **10 install-drup** : elle compile FFmpeg depuis les sources. Comptez ~30 minutes pendant lesquelles l'écran défile avec beaucoup de coches vertes. C'est normal.
@@ -512,7 +528,7 @@ Pour quand vous voudrez tout refaire de mémoire :
 
 ```bash
 # === Partie A : à la machine ===
-# (Installer Fedora 43 ou 44 Server netinst, installation minimale — voir §5.)
+# (Installer Fedora 43, 44 ou 45 Server netinst, installation minimale — voir §5.)
 
 # === Partie B : SSH depuis votre ordinateur principal ===
 

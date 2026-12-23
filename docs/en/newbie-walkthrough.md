@@ -1,4 +1,4 @@
-# Newbie Walkthrough — Fedora 43/44 + audiophile setup, from zero
+# Newbie Walkthrough — Fedora 43/44/45 + audiophile setup, from zero
 
 > 🇫🇷 Cette page est aussi disponible en **[Français](../fr/newbie-walkthrough.md)** — ou en [PDF](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-fr.pdf).
 > 🇬🇧 PDF version of this English page: [newbie-walkthrough-en.pdf](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-en.pdf).
@@ -89,7 +89,7 @@ On your **main computer** (not the audio PC):
 
 1. Open https://fedoraproject.org/server/download in your browser.
 2. Pick **Network Install** (netinst) for **x86_64**.
-3. Save the file. The name looks like `Fedora-Server-netinst-x86_64-44-*.iso` (or `-43-` if you deliberately pick Fedora 43 — the wizard supports both).
+3. Save the file. The name looks like `Fedora-Server-netinst-x86_64-44-*.iso` (or `-45-` / `-43-` — the wizard supports 43, 44 and 45).
 
 > Why netinst and not the Live image? The Live image installs a bunch of software you'd just remove afterwards. Netinst lets you start from a truly minimal base.
 
@@ -266,7 +266,9 @@ sudo dnf -y install git curl mokutil grubby dnf-plugins-core tar
 
 ## 9. Download the Diretta SDK
 
-The Diretta Host SDK is required to build DRUP and slim2Diretta. **It must be downloaded by hand** because its licence allows personal use only.
+The Diretta Host SDK is required to build DRUP and slim2Diretta. Its licence allows personal use only, so **you** must accept its terms; the wizard never accepts them for you.
+
+> **Shortcut — skip §9 and §10.** If you choose the **web browser** option in §11, the Setup page has a *Diretta Host SDK* card that downloads and unpacks the SDK straight onto the audio PC, after you tick the box accepting Diretta's terms. No `scp`, no `tar`. The same card shows **Update available** when Diretta publishes a newer SDK (see [Web UI](web-ui.md)). Carry on below only if you prefer the terminal route.
 
 On your **main computer** (not the audio PC):
 
@@ -293,7 +295,7 @@ tar --zstd -xf DirettaHostSDK_149_8.tar.zst
 ls -d DirettaHostSDK_*
 ```
 
-You should see a directory named `DirettaHostSDK_149` (or similar) sitting in your home. The wizard auto-detects it from here.
+You should see a directory named `DirettaHostSDK_149` (or similar) sitting in your home. The wizard auto-detects it from here. If several SDKs are present, the wizard builds against the **newest by version number** (the newer `DirettaHostSDK_0_160_4` naming is correctly ranked above older `DirettaHostSDK_149`).
 
 ## 11. Clone the wizard and start it
 
@@ -306,7 +308,15 @@ cd fedora-audiophile-setup
 sudo ./setup.sh
 ```
 
-The first time you run it, a numbered menu appears.
+The first time you run it, the wizard first asks **Language / Langue** (English or Français — pick 2 for French; every later question, in the terminal and in the web page, then follows). It then asks **how you want to run the setup**:
+
+```
+  1) In a web browser  (from another device on your network — recommended if you are new to this)
+  2) In this terminal
+```
+
+- **1 — web browser:** the wizard prints an address such as `http://192.168.1.104:8090/`. Open it from your computer or phone on the same network: no password, no further SSH needed. The page walks through the same questions as §13 (as Yes/No buttons), offers the Diretta SDK download (§9), optional Tune Server, and has **Reboot** / **Shut down** buttons. Once you are done, the page switches itself off. See [Web UI](web-ui.md). In that mode §12–§13 below are what the page shows you.
+- **2 — terminal:** continue with §12 below. (`sudo ./setup.sh --cli` skips the question.)
 
 ## 12. Walk through the wizard menu
 
@@ -318,8 +328,10 @@ What do you want to do?
    3) 01 kernel-rt            — install the PREEMPT_RT kernel...
    ...
   15) 13 ram-mode             — RAM-mode: full-root-in-RAM via overlayfs or systemd.volatile
-  16) 99 finalize             — sanity-check + offer reboot
-  17) Exit
+  16) 14 install-tune-server  — Tune Server (free edition, Diretta build)
+  17) 15 web-ui               — optional Updates page
+  18) 99 finalize             — sanity-check + offer reboot
+  19) Exit
 
 Choose [1]:
 ```
@@ -356,6 +368,8 @@ For each prompt, the **default** (in brackets, like `[Y/n]` or `[y/N]`) is what 
 | 12 install-slim2upnp | `Build from source with Clang + LTO?` | **N** (Enter) — downloads a ready-made binary (fast). Answer **Y** only if you specifically want a source build. |
 | 13 ram-mode | `Choice [e/d/p/N]:` | **N** (Enter) for a first install — RAM mode is an optional post-setup optimization. Choose **E** later to enable it: **V** (volatile) puts `/var` in RAM only (lightest); **O** (overlayfs) loads the entire root into RAM (writes exist only in RAM and are lost on reboot — to make a permanent change: Disable, reboot, edit on disk, Enable again). The module reports headroom before asking; you need at least ~256 MiB free. Right after enabling, the wizard automatically walks into the Persistent paths questions below (row `P`) — that's not a separate pass you need to trigger yourself. |
 | 13 ram-mode | `Choice [e/d/p/N]:` → **P** (Persistent paths) | Optional, independent of E/D — skip on a first install. Bind-mounts an installed app's mutable data (Lyrion Music Server, Tune Server) from `/home` onto the path it expects, so that data survives RAM-mode reboots even though `/var` (or all of `/` under overlay) normally isn't. The wizard auto-detects installed apps and offers each with its own Y/N prompt; also supports a custom path pair for anything else. Come back to this once you've installed LMS or Tune and enabled RAM mode. |
+| 14 install-tune-server | `Install Tune Server (free edition; premium options are unlocked inside Tune)?` | **N** (Enter) unless you want Tune Server on this PC. If **Y**: keep the Diretta build (**Y**) to play to a Diretta target; leave the version empty for the latest; the music folder can also be set later in Tune. Then **`Is your music on a NAS / network share (SMB)?`** — **Y** if your music lives on a NAS: give its name or IP, user and password, pick the share from the list the wizard shows, and it mounts it for you on `/mnt/music` (add that folder in Tune → Settings). It runs Tune's own official installer and does **not** need the Diretta SDK. |
+| 15 web-ui | `Install the optional web UI to check/apply updates from a browser?` | **N** (Enter), or **Y** if you want an Updates page (DRUP / slim2Diretta / this repo, with a **Rebuild** button after an SDK update). It is protected by a token printed at the end. |
 | 99 finalize | `Reboot now?` | **N** (Enter) for the first run — let's verify what's installed before rebooting. |
 
 The longest step by far is **10 install-drup**: it compiles FFmpeg from source. Plan on ~30 minutes during which the screen scrolls a lot of green checkmarks. That's normal.
@@ -507,7 +521,7 @@ For when you want to redo the whole thing from memory:
 
 ```bash
 # === Part A: at the machine ===
-# (Install Fedora 43 or 44 Server netinst, minimal install — see §5.)
+# (Install Fedora 43, 44 or 45 Server netinst, minimal install — see §5.)
 
 # === Part B: SSH from your main computer ===
 

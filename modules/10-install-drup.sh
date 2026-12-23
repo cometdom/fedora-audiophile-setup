@@ -53,8 +53,7 @@ log_info "DRUP will be built as user '${_drup_user}' (home: ${_drup_home})."
 
 # --- 2. Find the manually-downloaded Diretta SDK ------------------------
 
-_drup_sdk=$(find "$_drup_home" -maxdepth 1 -type d -name 'DirettaHostSDK_*' 2>/dev/null \
-    | sort -V | tail -1)
+_drup_sdk=$(latest_diretta_sdk_dir "$_drup_home")
 if [[ -z "$_drup_sdk" ]]; then
     log_error "Diretta SDK not found under ${_drup_home}/DirettaHostSDK_*"
     log_error ""
@@ -238,11 +237,13 @@ if [[ "$_drup_run_install" -eq 1 ]]; then
     # is what years of field use have proven; GCC16 is a single reported
     # data point so far. Only offered when a matching .a actually exists in
     # this SDK for this CPU — never a guessed/unverified name.
-    _drup_arch_prefix=""
+    # Force the SDK chosen above: the upstream install.sh/Makefile pick theirs with
+    # `sort -V | tail -1`, which mis-ranks the DirettaHostSDK_0_* naming.
+    _drup_arch_prefix="DIRETTA_SDK_PATH='${_drup_sdk}' "
     if ask_yes_no "Try the GCC16-built Diretta SDK variant (reported to improve sound quality, experimental)?" N DRUP_SDK_GCC16; then
         _drup_gcc16_variant="$(resolve_diretta_gcc16_variant make "$_drup_dir" "$_drup_sdk")"
         if [[ -n "$_drup_gcc16_variant" ]]; then
-            _drup_arch_prefix="ARCH_NAME=${_drup_gcc16_variant} "
+            _drup_arch_prefix+="ARCH_NAME=${_drup_gcc16_variant} "
             log_info "Will pass ARCH_NAME=${_drup_gcc16_variant} to ./install.sh."
         else
             log_warn "No GCC16 SDK variant available for this CPU/SDK — staying on the default GCC15 build."

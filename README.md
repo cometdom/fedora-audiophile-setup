@@ -1,11 +1,11 @@
 # fedora-audiophile-setup
 
-Turn a clean **Fedora 43 or 44 minimal** install into a tuned audiophile playback host, ready to run [DirettaRendererUPnP](https://github.com/cometdom/DirettaRendererUPnP) and/or [slim2Diretta](https://github.com/cometdom/slim2Diretta).
+Turn a clean **Fedora 43, 44 or 45 minimal** install into a tuned audiophile playback host, ready to run [DirettaRendererUPnP](https://github.com/cometdom/DirettaRendererUPnP) and/or [slim2Diretta](https://github.com/cometdom/slim2Diretta).
 
 > 🆕 **First time installing Linux?** Read the step-by-step newbie walkthrough first — it takes you from empty mini-PC to first listening test, no prior knowledge assumed.
 > Available in: **English** ([web](docs/en/newbie-walkthrough.md) · [PDF](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-en.pdf)) · **Français** ([web](docs/fr/newbie-walkthrough.md) · [PDF](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-fr.pdf))
 
-> **Status: v2.4.5** — Production-ready on Fedora 43/44 (x86_64). All modules implemented and tested.
+> **Status: v2.4.5** — Production-ready on Fedora 43/44/45 (x86_64); Fedora 45 validated end-to-end on real audio hardware. All modules implemented and tested.
 
 ## What it does
 
@@ -28,7 +28,7 @@ After a single reboot, your audio host is fully tuned and ready.
 
 ## Requirements
 
-- **Fedora 43 or 44** (Server or Workstation, minimal install — see [the install guide](docs/en/fedora-43-minimal-install.md)). Fedora 44 is what `fedoraproject.org` promotes right now; Fedora 43 is still supported until ~end of 2026.
+- **Fedora 43, 44 or 45** (Server or Workstation, minimal install — see [the install guide](docs/en/fedora-43-minimal-install.md)). Fedora 45 is the newest release; Fedora 44 is the most tested; Fedora 43 reaches end of life around the end of 2026.
 - **Secure Boot disabled** in BIOS (the vanilla kernels can't be signed)
 - Root access
 - Internet connection (to fetch the kernel COPR and dependencies)
@@ -54,7 +54,7 @@ The wizard opens with an **interactive numbered menu** :
 What do you want to do?
 
    1) Full install              all modules in order (recommended)
-   2) 00 preflight            — verify Fedora 43 / x86_64 / Secure Boot OFF / IPv6
+   2) 00 preflight            — verify Fedora 43-45 / x86_64 / Secure Boot OFF / IPv6
    3) 01 kernel-rt            — install the PREEMPT_RT kernel...
    ...
   16) 99 finalize             — sanity check + offer reboot
@@ -103,6 +103,7 @@ UA_S2D_INSTALL=N
 
 - **[Newbie walkthrough](docs/en/newbie-walkthrough.md)** — start here if you've never installed Linux. Goes from empty mini-PC to first listening test, no prior knowledge assumed. (**Français :** [guide pas à pas pour débutant](docs/fr/newbie-walkthrough.md))
 - [Fedora 43 minimal install (custom)](docs/en/fedora-43-minimal-install.md) — terser install reference.
+- [Web UI (optional)](docs/en/web-ui.md) (English / Français) — run the setup from a browser (no SSH after the first command), download/update the Diretta Host SDK, install Tune Server (free edition), check/apply DRUP, slim2Diretta and repo updates, reboot/shut down (LAN-only, socket-activated). (**Français :** [interface web](docs/fr/web-ui.md))
 - [Post-install tuning reference](docs/en/post-install-tuning.md) — what each module does, and why.
 - [Diretta NIC toggle](docs/en/diretta-net-toggle.md) — companion tool (`scripts/diretta-net-toggle.sh`) to temporarily bridge the LAN and Diretta NICs so the target is reachable from the LAN (e.g. to check/update its firmware) without recabling, then switch back for listening. systemd-networkd only. (**Français :** [bascule NIC Diretta](docs/fr/diretta-net-toggle.md))
 - [Unattended answers contract](docs/en/unattended-answers-contract.md) — the `UA_<KEY>` stability guarantee for anyone automating `setup.sh --unattended` (kickstart, CI, or a GUI/web frontend).

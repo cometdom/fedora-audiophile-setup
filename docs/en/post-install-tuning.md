@@ -10,7 +10,7 @@ The modules in `modules/` are numbered (`00-` through `99-`) and executed in tha
 
 | # | Module | What it does | Status |
 |---|--------|--------------|--------|
-| 00 | preflight | Verify Fedora 43/44, x86_64, Secure Boot off, IPv6 on; auto-install curl/mokutil/grubby/dnf-plugins-core | Done |
+| 00 | preflight | Verify Fedora 43/44/45, x86_64, Secure Boot off, IPv6 on; auto-install curl/mokutil/grubby/dnf-plugins-core | Done |
 | 01 | kernel-rt | Install PREEMPT_RT kernel from `@kernel-vanilla/stable` COPR, verify RT by content, set it as the default GRUB entry | Done |
 | 02 | system-tuning | Run the DRUP `diretta-renderer-tuner` (`apply`) for isolcpus/IRQ/slice/governor | Done |
 | 03 | network-stack | Optional MAC-based NIC rename (`eth-lan`, `eth-diretta`); then keep NetworkManager (tuned) or switch to systemd-networkd | Done |
@@ -22,6 +22,8 @@ The modules in `modules/` are numbered (`00-` through `99-`) and executed in tha
 | 09 | swap-disable | `swapoff -a` + `vm.swappiness=0` + comment swap out of `/etc/fstab` | Done |
 | 10 | install-drup | Install DirettaRendererUPnP via its own `install.sh`, wire up `/etc/default/diretta-renderer` | Done |
 | 11 | install-slim2diretta | Install slim2Diretta via its own `install.sh`, wire up `/etc/default/slim2diretta` | Done |
+| 14 | install-tune-server | Optional: install Tune Server (free edition, Diretta build) via Tune's official installer | Done |
+| 15 | web-ui | Optional: install the browser Updates page (token-protected, LAN only) | Done |
 | 99 | finalize | Sanity-check every module's mark, then offer a reboot | Done |
 
 ---
@@ -32,7 +34,7 @@ The authoritative, always-current description of each module is the header comme
 
 ### 00 — preflight
 
-Hard pre-conditions, all blocking: distribution is Fedora 43 or 44, architecture is x86_64, Secure Boot is OFF (the vanilla kernel-rt can't be signed), IPv6 is enabled (the Diretta protocol requires it). As a safety net it also installs the small CLI tools the wizard itself needs (`curl`, `mokutil`, `grubby`, `dnf-plugins-core`) if they're missing.
+Hard pre-conditions, all blocking: distribution is Fedora 43, 44 or 45, architecture is x86_64, Secure Boot is OFF (the vanilla kernel-rt can't be signed), IPv6 is enabled (the Diretta protocol requires it). As a safety net it also installs the small CLI tools the wizard itself needs (`curl`, `mokutil`, `grubby`, `dnf-plugins-core`) if they're missing.
 
 ### 01 — kernel-rt
 
@@ -127,7 +129,7 @@ Four steps. **Step 0 — zram-generator (Fedora-specific).** Fedora installs `zr
 
 ### 10 — install-drup
 
-Optional (asked up front). Detects `SUDO_USER` (DRUP `install.sh` refuses root) and the manually-downloaded Diretta SDK under `~/DirettaHostSDK_*`. Pre-installs build deps, lets the user pick the Diretta-side NIC, then writes the **canonical Diretta `.link` drop-in** (`ensure_diretta_mtu_link` in `lib/common.sh`) at `/etc/systemd/network/10-diretta.link` — a single file matched by `MACAddress=` + `Type=ether` that carries three things at once: the rename to `eth-diretta` (if Step 1 of module 03 hadn't already established it), the chosen MTU, and a set of offload-off directives (`GenericSegmentationOffload`, `TCPSegmentationOffload`, `GenericReceiveOffload`, `LargeReceiveOffload`) — Diretta uses raw L2 frames that consumer NICs sometimes mishandle under hardware offloads, so these are always disabled on the Diretta NIC. udev applies only the first matching `.link` per device, so combining rename + MTU + offloads in a single file is mandatory (a separate MTU `.link` would be silently skipped — this was a real bug in pre-stable-naming installs). Read at coldplug, so it works under **both** NetworkManager and systemd-networkd; legacy `50-audiophile-diretta-*.link` files from earlier wizard versions are migrated (MTU value preserved, file removed) on the next module run. The module also pre-creates a NetworkManager profile for the NIC (using the stable name when configured) so DRUP `install.sh`'s own nmcli MTU step doesn't error (NM only); any legacy `diretta-<old-pci-name>` profile from a previous install is deleted as part of the migration. Then it clones DRUP, runs `./install.sh` (optionally `LLVM=1` for a Clang+LTO build), then `systemd/install-systemd.sh`, and post-processes `/etc/default/diretta-renderer` (`INTERFACE`, `TARGET_INTERFACE`, `TARGET` — written with the stable names when configured). DRUP's installer prompts for MTU again (nmcli-based, NM-only) — a harmless duplicate; give the same answer. Service is enabled but not started — it waits for the reboot.
+Optional (asked up front). Detects `SUDO_USER` (DRUP `install.sh` refuses root) and the Diretta SDK under `~/DirettaHostSDK_*` (downloaded by hand, or from the [Web UI](web-ui.md) SDK card). When several SDKs exist, the **newest by version** is chosen with `latest_diretta_sdk_dir` (`lib/common.sh`) and passed to the build as `DIRETTA_SDK_PATH`: a plain `sort -V` would rank the newer `DirettaHostSDK_0_160_4` below `DirettaHostSDK_149`. After a newer SDK is unpacked, re-run this module (or press **Rebuild** in the web Updates tab) to rebuild against it. Pre-installs build deps, lets the user pick the Diretta-side NIC, then writes the **canonical Diretta `.link` drop-in** (`ensure_diretta_mtu_link` in `lib/common.sh`) at `/etc/systemd/network/10-diretta.link` — a single file matched by `MACAddress=` + `Type=ether` that carries three things at once: the rename to `eth-diretta` (if Step 1 of module 03 hadn't already established it), the chosen MTU, and a set of offload-off directives (`GenericSegmentationOffload`, `TCPSegmentationOffload`, `GenericReceiveOffload`, `LargeReceiveOffload`) — Diretta uses raw L2 frames that consumer NICs sometimes mishandle under hardware offloads, so these are always disabled on the Diretta NIC. udev applies only the first matching `.link` per device, so combining rename + MTU + offloads in a single file is mandatory (a separate MTU `.link` would be silently skipped — this was a real bug in pre-stable-naming installs). Read at coldplug, so it works under **both** NetworkManager and systemd-networkd; legacy `50-audiophile-diretta-*.link` files from earlier wizard versions are migrated (MTU value preserved, file removed) on the next module run. The module also pre-creates a NetworkManager profile for the NIC (using the stable name when configured) so DRUP `install.sh`'s own nmcli MTU step doesn't error (NM only); any legacy `diretta-<old-pci-name>` profile from a previous install is deleted as part of the migration. Then it clones DRUP, runs `./install.sh` (optionally `LLVM=1` for a Clang+LTO build), then `systemd/install-systemd.sh`, and post-processes `/etc/default/diretta-renderer` (`INTERFACE`, `TARGET_INTERFACE`, `TARGET` — written with the stable names when configured). DRUP's installer prompts for MTU again (nmcli-based, NM-only) — a harmless duplicate; give the same answer. Service is enabled but not started — it waits for the reboot.
 
 ### 11 — install-slim2diretta
 
@@ -136,6 +138,14 @@ Same shape as module 10, for slim2Diretta. Standalone (works without DRUP). Ligh
 ### 12 — install-slim2upnp
 
 Installs **slim2UPnP** — a Slimproto→UPnP bridge by the same author as DRUP/slim2Diretta. It appears as a player in LMS and streams to a UPnP renderer (typically DirettaRendererUPnP), so the chain becomes LMS → slim2UPnP → DRUP → Diretta; some listeners prefer it to slim2Diretta. Unlike modules 10/11 it needs **no Diretta SDK and no Diretta NIC** — it talks to the renderer over the LAN. The module clones the repo, stops any running instance, then runs its `install.sh` **as root**, which **auto-downloads a precompiled static binary** for this architecture from GitHub Releases (or, opt-in, builds from source with Clang+LTO via `--build` / `LLVM=1`), installs `slim2upnp.service` and a web UI on `:8082`. The service is enabled but not started (waits for the reboot). Renderer + LMS server are set afterwards in the web UI (`http://<host>:8082`), then pick *slim2UPnP* as the player in LMS.
+
+### 14 — install-tune-server
+
+Optional (default **N**). Installs **Tune Server** (free edition; premium options are unlocked inside Tune) by downloading and running Tune's own official `install-tune-server.sh` over HTTPS, pinned to the newest published release that ships the requested build. Installs `samba-client` and `cifs-utils` first if missing (Tune needs them for network shares). Default is the **Diretta build** (x86_64, glibc ≥ 2.38), which embeds its own SDK, so the Diretta Host SDK is **not** needed. Offers to mount a NAS (SMB) share read-only on `/mnt/music` (see [Web UI](web-ui.md#tune-server-free-edition-with-diretta)). Asks for an optional version, port and music folder (and, for a folder under `/home`, offers read access for the `tune` account via `setfacl`). Unattended keys: `UA_TUNE_INSTALL`, `UA_TUNE_DIRETTA`, `UA_TUNE_VERSION`, `UA_TUNE_PORT`, `UA_TUNE_MUSIC_DIR`, `UA_TUNE_MUSIC_ACL`. On success it records the installed version in `/var/lib/audiophile-setup/tune.env` (read by the web Updates tab). **To update**, press *Update* on Tune Server in the web Updates tab, or re-run the module (`sudo ./setup.sh --only install-tune-server`); do not use Tune's in-app updater for the Diretta build. Details: [Web UI](web-ui.md#tune-server-free-edition-with-diretta).
+
+### 15 — web-ui
+
+Optional (default **N**). Installs the browser **Updates** page (socket-activated on port 8090, token-protected, LAN-only). See [Web UI](web-ui.md).
 
 ### 99 — finalize
 

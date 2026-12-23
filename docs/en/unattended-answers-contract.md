@@ -22,6 +22,16 @@ byte-identical: module file-prefixes differ where module sets diverge (e.g.
 Consumers targeting both platforms should read both files rather than assume
 one is a strict subset of the other.
 
+## Language of the messages
+
+The wizard's console messages exist in English (the source language) and
+French. `UA_LANG=fr` (or `setup.sh --lang fr`) selects French; **an unattended
+run stays in English unless `UA_LANG` is set**, so log parsers keep seeing the
+same text. The wizard's log file in `/var/log/audiophile-setup/` is always
+English. `UA_LANG` is a global switch, not a prompt answer: it is not listed in
+`answers-example.env`. Yes/No answers accept `y`/`yes` and, in addition,
+`o`/`oui`; `UA_<KEY>=Y|N` values are unchanged in both languages.
+
 ## Stability guarantee (semver-backed)
 
 - A **key name and its accepted value format are part of the public API**
