@@ -69,6 +69,7 @@ A **Preview** checkbox runs `--dry-run`. The output is streamed live. The kernel
 ## What it does not do
 
 - **No `dnf update`.** System packages can pull a stock non-RT kernel, move the default GRUB entry and undo tuning. Update Fedora yourself, deliberately.
+- **Updating this repository** also refreshes the installed web interface (`/usr/local/lib/audiophile-ui/`), then restarts it a few seconds later: reload the page (Ctrl+F5). Interfaces installed **before v2.4.8** only did the `git pull`: run `sudo ./setup.sh --only web-ui` once to bring them up to date (answer the questions as at install time); after that the Updates tab keeps itself current.
 - It never touches the DRUP / slim2Diretta source trees beyond a fast-forward `git pull` and their own build scripts. The UI lives only in this repository.
 
 ## Design
