@@ -67,12 +67,12 @@ esac''')
 
     def test_samba_client_installed_only_if_missing(self):
         r, log = self.run_module()
-        self.assertIn("dnf -y install samba-client", log)
+        self.assertIn("dnf -y install samba-client", log); self.assertIn("dnf -y install cifs-utils", log)
         self.stub("rpm", 'for a in "$@"; do [ "$a" = samba-client ] && exit 0; done; exit 1')   # already installed
         self.log.unlink()
         r, log = self.run_module()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertNotIn("samba-client", log)
+        self.assertNotIn("samba-client", log); self.assertIn("cifs-utils", log)   # only the missing one
 
     def test_latest_published_and_args_passed(self):
         r, log = self.run_module({"TUNE_PORT": "8889", "TUNE_MUSIC_DIR": str(self.d / "music")})
