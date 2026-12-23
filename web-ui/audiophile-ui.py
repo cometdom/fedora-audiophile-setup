@@ -912,7 +912,7 @@ $('b-reboot').onclick=$('reboot').onclick;
 /* ---------- Setup: form ---------- */
 const NAMES={'01-kernel-rt':'Real-time kernel','02-system-tuning':'CPU isolation','03-network-stack':'Network','04-tmpfs-disk':'Fewer disk writes',
  '05-services-cleanup':'Services','06-cpu-states':'CPU power states','10-install-drup':'DirettaRendererUPnP','11-install-slim2diretta':'slim2Diretta',
- '12-install-slim2upnp':'slim2UPnP','13-ram-mode':'RAM mode','15-web-ui':'Web interface','99-finalize':'Finish'};
+ '12-install-slim2upnp':'slim2UPnP','13-ram-mode':'RAM mode','14-install-tune-server':'Tune Server','15-web-ui':'Web interface','99-finalize':'Finish'};
 let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='';
 const dismissed=()=>sessionStorage.getItem('aui_dismissed')===String(lastStarted);
 async function loadCatalog(){const c=await(await api('/api/catalog')).json();catalog=c.options;const f=$('form');f.replaceChildren();

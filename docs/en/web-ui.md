@@ -28,6 +28,16 @@ DirettaRendererUPnP and slim2Diretta are built against the **Diretta Host SDK**,
 
 If the list is unreachable (offline), the card says so; copy the SDK into your home folder yourself, as before (`tar --zstd -xf DirettaHostSDK_*.tar.zst`).
 
+## Tune Server (free edition, with Diretta)
+
+Module `14-install-tune-server` (asked in the wizard, default **N**; a form entry in the *Advanced form*) installs **Tune Server** by running Tune's own official installer, `install-tune-server.sh`, published with every release at `download.tune.audio`. The module only picks the version (the latest published, or `UA_TUNE_VERSION`), installs `minisign` so the release signature is actually verified, and passes your answers on. Premium options are unlocked inside Tune Server itself; nothing about licences lives here.
+
+- **Diretta build** (default *yes*, x86_64, glibc ≥ 2.38 — every supported Fedora): Tune Server compiled with the Diretta output, so it can play to a Diretta target. It embeds its own SDK: the **Diretta Host SDK is not needed** for it (that SDK is only for DirettaRendererUPnP / slim2Diretta).
+- Installed by Tune's installer: `/opt/tune`, data in `/var/lib/tune`, settings in `/etc/default/tune-server`, system user `tune`, `tune-server.service`, and (Diretta build) a separate drop-in granting only `CAP_NET_RAW`. The web interface is on port **8888**.
+- A music folder under `/home` is closed to other accounts on Fedora; the module offers to give the `tune` account read access to that folder only (`setfacl`).
+- **Updating the Diretta build:** re-run the module (`sudo ./setup.sh --only install-tune-server`). Do **not** use Tune's in-app updater for it: it would install the build without Diretta.
+- Trust: the installer is fetched over HTTPS from Tune's download host and run as root, exactly as Tune's own download page instructs; its SHA-256 is logged. The signed `SHA256SUMS` it then verifies covers the program archive.
+
 ## Reboot and shut down
 
 Two buttons at the top of every screen (with a confirmation). They are refused while a setup run or an update is live, and warn first if an audio stream is running. After **Reboot** the page waits for the machine and reloads by itself — unless the setup was already finished, in which case the web page has closed itself, as designed.
