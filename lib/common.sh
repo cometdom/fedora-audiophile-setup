@@ -560,7 +560,36 @@ diretta_network_ensure() {
     }
     ensure_diretta_mtu_link "$iface" keep || return 1
     ensure_diretta_nm_connection "$iface"
+    diretta_nm_sync_mtu "$iface"
     log_info "Diretta network: NIC ${iface}, MTU $(diretta_current_mtu || true) (shared by DRUP, slim2Diretta and Tune Server)."
+}
+
+# diretta_nm_sync_mtu <iface> — make every NetworkManager profile bound to the
+# Diretta NIC agree with the shared MTU. A profile with an EXPLICIT MTU wins
+# over the udev .link, so a leftover value (typically written by DRUP's or
+# slim2Diretta's own install.sh through nmcli, or by hand) silently defeats
+# the one-MTU-for-all rule: the page said "applied at next reboot" forever.
+# Profiles with MTU "auto"/0 are left alone (the .link applies). No-op without
+# NetworkManager or without a configured MTU.
+diretta_nm_sync_mtu() {
+    local iface="$1" mtu stable uuid typ ifn pmtu row
+    is_service_active NetworkManager || return 0
+    command -v nmcli >/dev/null 2>&1 || return 0
+    mtu=$(diretta_current_mtu || true)
+    [[ -n "$mtu" ]] || return 0
+    stable=$(stable_name_for "$iface")
+    local -a rows=()
+    mapfile -t rows < <(nmcli -t -f UUID,TYPE connection show 2>/dev/null || true)
+    for row in "${rows[@]}"; do
+        uuid="${row%%:*}"; typ="${row#*:}"
+        [[ "$typ" == "802-3-ethernet" ]] || continue
+        ifn=$(nmcli -g connection.interface-name connection show uuid "$uuid" 2>/dev/null || true)
+        [[ -n "$ifn" && ( "$ifn" == "$stable" || "$ifn" == "$iface" || "$ifn" == "eth-diretta" ) ]] || continue
+        pmtu=$(nmcli -g 802-3-ethernet.mtu connection show uuid "$uuid" 2>/dev/null || true)
+        [[ "$pmtu" =~ ^[0-9]+$ ]] && (( pmtu != 0 && pmtu != mtu )) || continue
+        log_warn "NetworkManager profile ${uuid} on ${ifn} forces MTU ${pmtu}, overriding the shared Diretta MTU ${mtu} — aligning it."
+        run_cmd nmcli connection modify uuid "$uuid" 802-3-ethernet.mtu "$mtu" || log_warn "Could not change the MTU of profile ${uuid}."
+    done
 }
 
 # diretta_sdk_key <dir-name> — a fixed-width sortable key for a DirettaHostSDK_*
