@@ -19,13 +19,19 @@ import hashlib
 import hmac
 import http.server
 import ipaddress
+import fcntl
 import json
 import os
 import pwd
+import pty
 import re
+import shlex
+import signal
 import socket
+import struct
 import subprocess
 import sys
+import termios
 import threading
 import time
 from pathlib import Path
@@ -119,6 +125,48 @@ def build_env_ok(env: str) -> bool:
     return all(re.fullmatch(r"[A-Z_][A-Z0-9_]*=[A-Za-z0-9_.+-]*", p) for p in env.split())
 
 
+_ANSI = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|[()][A-B0-2]|[=>78])")
+_KEY = re.compile(r"^UA_[A-Z0-9_]+$")
+_SECTION = re.compile(r"^#\s*---\s*([0-9]{2}-[a-z0-9-]+)\s*-+\s*$")
+_ENTRY = re.compile(r"^#(UA_[A-Z0-9_]+)=([^#]*?)\s*(?:#\s*(.*))?$")
+
+
+def strip_ansi(text: str) -> str:
+    return _ANSI.sub("", text).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def parse_catalog(text: str) -> list[dict]:
+    """Options of the unattended-answers contract, read from
+    extras/answers-example.env (its documented single source of truth)."""
+    out, module = [], ""
+    for line in text.splitlines():
+        m = _SECTION.match(line.strip())
+        if m:
+            module = m.group(1)
+            continue
+        m = _ENTRY.match(line.strip())
+        if m:
+            default = m.group(2).strip()
+            out.append({
+                "key": m.group(1), "module": module, "default": default,
+                "desc": (m.group(3) or "").strip(),
+                "type": "bool" if default in ("Y", "N") else "text",
+            })
+    return out
+
+
+def render_answers(answers: dict) -> str:
+    """UA_KEY=value lines, shell-quoted (setup.sh sources this file)."""
+    lines = []
+    for k, v in answers.items():
+        if not isinstance(k, str) or not _KEY.match(k):
+            raise ValueError(f"invalid key: {k!r}")
+        if not isinstance(v, str) or "\n" in v or "\x00" in v or len(v) > 500:
+            raise ValueError(f"invalid value for {k}")
+        lines.append(f"{k}={shlex.quote(v)}")
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
 def alsa_running(proc_root: str = "/proc/asound") -> bool:
     try:
         for p in Path(proc_root).glob("card*/pcm*p/sub*/status"):
@@ -178,6 +226,141 @@ class Job:
 
 
 JOB = Job()
+
+
+class SetupRun:
+    """Runs the wizard (setup.sh) in a pseudo-terminal so that EVERY question —
+    ours and the ones asked by DRUP/slim2Diretta's own install.sh — can be
+    relayed to the browser. State survives a reboot: a run that was live when
+    the machine went down is reported as "interrupted"."""
+
+    MAX_BUF = 2_000_000
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc = None
+        self.master = None
+        self.buf = ""          # ANSI-stripped output, capped
+        self.base = 0          # absolute offset of buf[0]
+        self.last_output = 0.0
+        self.state_path = STATE_DIR / "setup.json"
+        self.log_path = STATE_DIR / "setup.log"
+
+    # -- persistence -------------------------------------------------------
+    def _save(self, **kw):
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        st = self._load_raw()
+        st.update(kw)
+        tmp = self.state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st))
+        tmp.replace(self.state_path)
+
+    def _load_raw(self) -> dict:
+        try:
+            return json.loads(self.state_path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    @property
+    def running(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def status(self) -> dict:
+        st = self._load_raw()
+        if st.get("status") == "running" and not self.running:
+            st["status"] = "interrupted"      # service restarted / machine rebooted
+            self._save(status="interrupted")
+        st["running"] = self.running
+        st["end"] = self.base + len(self.buf)
+        return st
+
+    # -- run ----------------------------------------------------------------
+    def start(self, cfg: dict, mode: str, answers: dict, dry_run: bool) -> None:
+        selfdir, user = cfg.get("SELF_DIR", ""), cfg.get("USER_NAME", "")
+        if not selfdir or not Path(selfdir, "setup.sh").is_file():
+            raise ValueError("setup.sh not found (SELF_DIR in components.env)")
+        try:
+            pwd.getpwnam(user)
+        except KeyError:
+            raise ValueError("configured user does not exist") from None
+        argv = ["bash", str(Path(selfdir) / "setup.sh"), "--cli"]
+        if mode == "guided":
+            STATE_DIR.mkdir(parents=True, exist_ok=True)
+            ans = STATE_DIR / "answers.env"
+            fd = os.open(ans, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(render_answers(answers))
+            argv += ["--unattended", "--answers", str(ans)]
+        elif mode != "interactive":
+            raise ValueError("unknown mode")
+        if dry_run:
+            argv.append("--dry-run")
+        with self.lock:
+            if self.running:
+                raise RuntimeError("a setup run is already in progress")
+            master, slave = pty.openpty()
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
+            env = {**os.environ, "SUDO_USER": user, "TERM": "xterm", "LANG": "C.UTF-8",
+                   "GIT_TERMINAL_PROMPT": "0"}
+            self.proc = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave,
+                                         start_new_session=True, env=env, cwd=selfdir, close_fds=True)
+            os.close(slave)
+            self.master, self.buf, self.base = master, "", 0
+            self.last_output = time.time()
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        self.log_path.write_text("")
+        self._save(status="running", mode=mode, dry_run=dry_run, started=time.time(), rc=None)
+        threading.Thread(target=self._pump, daemon=True).start()
+
+    def _pump(self):
+        dec = __import__("codecs").getincrementaldecoder("utf-8")("replace")
+        proc, master = self.proc, self.master
+        with open(self.log_path, "a", buffering=1) as log:
+            while True:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                text = strip_ansi(dec.decode(chunk))
+                log.write(text)
+                with self.lock:
+                    self.buf += text
+                    if len(self.buf) > self.MAX_BUF:
+                        cut = len(self.buf) - self.MAX_BUF
+                        self.buf, self.base = self.buf[cut:], self.base + cut
+                    self.last_output = time.time()
+        rc = proc.wait()
+        try:
+            os.close(master)
+        except OSError:
+            pass
+        self._save(status="done" if rc == 0 else "failed", rc=rc, finished=time.time())
+
+    # -- interaction ----------------------------------------------------------
+    def read(self, offset: int) -> dict:
+        with self.lock:
+            start = max(offset, self.base)
+            text = self.buf[start - self.base:]
+            end = self.base + len(self.buf)
+            waiting = (self.running and time.time() - self.last_output > 2.0
+                       and bool(self.buf) and not self.buf.endswith("\n"))
+        return {"text": text, "offset": end, "waiting": waiting}
+
+    def send(self, text: str) -> None:
+        if not self.running:
+            raise RuntimeError("no setup run in progress")
+        if len(text) > 1000 or any(ord(c) < 32 for c in text):
+            raise ValueError("invalid input")
+        os.write(self.master, (text + "\n").encode())
+
+    def interrupt(self) -> None:
+        if self.running:
+            os.killpg(self.proc.pid, signal.SIGINT)
+
+
+SETUP = SetupRun()
 _tag_cache: dict[str, tuple[float, str | None]] = {}
 
 
@@ -292,26 +475,95 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Audiophile setup</title><style>
 :root{color-scheme:light dark;--b:#d0d7de;--m:#6b7280}
-body{font:15px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}
-h1{font-size:1.3rem}.card{border:1px solid var(--b);border-radius:8px;padding:.8rem 1rem;margin:.8rem 0}
+body{font:15px/1.5 system-ui,sans-serif;max-width:52rem;margin:1.5rem auto;padding:0 1rem}
+h1{font-size:1.3rem;margin:.2rem 0 .8rem}h2{font-size:1.05rem}
+.card{border:1px solid var(--b);border-radius:8px;padding:.7rem 1rem;margin:.7rem 0}
 .row{display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap}
 .m{color:var(--m);font-size:.85rem}button{font:inherit;padding:.35rem .8rem;border-radius:6px;cursor:pointer}
-pre{background:rgba(127,127,127,.12);padding:.6rem;border-radius:6px;max-height:20rem;overflow:auto;white-space:pre-wrap}
-.ok{color:#1a7f37}.up{color:#b35900;font-weight:600}input{font:inherit;padding:.35rem}
-</style></head><body><h1>Audiophile setup — updates</h1>
-<div id="login" hidden><p>Enter the access token (see <code>/etc/audiophile-ui/token</code> on the host).</p>
+pre{background:rgba(127,127,127,.12);padding:.6rem;border-radius:6px;max-height:26rem;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.ok{color:#1a7f37}.up{color:#b35900;font-weight:600}.bad{color:#cf222e}input[type=text],input[type=password]{font:inherit;padding:.35rem}
+nav{display:flex;gap:.4rem;margin-bottom:.6rem}nav button[aria-pressed=true]{font-weight:700;border-width:2px}
+details{margin:.4rem 0}summary{cursor:pointer;font-weight:600}.opt{display:flex;gap:.6rem;align-items:flex-start;padding:.25rem 0}
+.opt label{flex:1}.opt code{font-size:.78rem;color:var(--m)}
+.wait{background:#fff8c5;color:#4d3800;padding:.1rem .5rem;border-radius:6px}
+</style></head><body><h1>Audiophile setup</h1>
+<div id="login" hidden><p>Enter the access token shown in the terminal (or <code>sudo cat /etc/audiophile-ui/token</code> on the host).</p>
 <input id="tok" type="password" autocomplete="current-password"> <button id="go">Sign in</button> <span id="err" class="m"></span></div>
-<div id="app" hidden><p id="play" class="m"></p><div id="list"></div>
+<div id="app" hidden>
+<nav><button id="t-setup" aria-pressed="true">Setup</button><button id="t-upd" aria-pressed="false">Updates</button></nav>
+
+<section id="setup">
+ <div id="setup-start">
+  <p>The setup installs a real-time kernel and tunes this machine for audio. Plan on <b>20–60 minutes</b> and at least one reboot — this page comes back by itself after the reboot.</p>
+  <div class="card"><label><input type="radio" name="mode" value="interactive" checked> <b>Step by step</b> — the wizard's questions appear here, one at a time (recommended).</label><br>
+  <label><input type="radio" name="mode" value="guided"> <b>Advanced form</b> — set the options below, then run without questions (unset options keep the wizard's default).</label><br>
+  <label><input type="checkbox" id="dry"> Preview only (<code>--dry-run</code>): show what would be done, change nothing.</label></div>
+  <div id="form" hidden></div>
+  <p class="m">The network may drop for a few seconds while the setup runs; this page reconnects on its own.</p>
+  <button id="start">Start setup</button> <span id="serr" class="bad"></span>
+ </div>
+ <div id="run" hidden>
+  <p><b id="st">—</b> <span id="wait" class="wait" hidden>⏳ waiting for your answer</span></p>
+  <pre id="term">—</pre>
+  <div class="row"><div><input type="text" id="ans" size="34" placeholder="Your answer…" autocomplete="off">
+   <button id="send">Send</button> <button id="enter">Enter</button> <button id="yes">y</button> <button id="no">n</button></div>
+   <div><button id="stop">Stop</button> <button id="again" hidden>Back</button></div></div>
+ </div>
+</section>
+
+<section id="upd" hidden><p id="play" class="m"></p><div id="list"></div>
 <p class="m">System packages (<code>dnf update</code>) are intentionally not offered here: they can pull a non-RT kernel.</p>
-<h2 style="font-size:1.05rem">Job log</h2><pre id="log">—</pre></div>
+<h2>Job log</h2><pre id="log">—</pre></section>
+</div>
 <script>
-const H={'X-AUI':'1'};
-const $=id=>document.getElementById(id);
-async function api(p,o={}){const r=await fetch(p,{...o,headers:{...H,...(o.headers||{})}});
- if(r.status==401){$('login').hidden=false;$('app').hidden=true;throw 0}return r}
+const H={'X-AUI':'1'},$=id=>document.getElementById(id);
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{...H,'Content-Type':'application/json',...(o.headers||{})}});
+ if(r.status==401){$('login').hidden=false;$('app').hidden=true;throw new Error('auth')}return r}
+const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b||{})});
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
-async function refresh(){const s=await(await api('/api/status')).json();
- $('login').hidden=true;$('app').hidden=false;
+function tab(n){$('setup').hidden=n!='setup';$('upd').hidden=n!='upd';
+ $('t-setup').setAttribute('aria-pressed',n=='setup');$('t-upd').setAttribute('aria-pressed',n=='upd');if(n=='upd')refreshUpd()}
+$('t-setup').onclick=()=>tab('setup');$('t-upd').onclick=()=>tab('upd');
+
+/* ---------- Setup ---------- */
+let offset=0,catalog=[],pollT=null;
+async function loadCatalog(){const c=await(await api('/api/catalog')).json();catalog=c.options;const f=$('form');f.replaceChildren();
+ const by={};for(const o of catalog)(by[o.module]=by[o.module]||[]).push(o);
+ for(const m of Object.keys(by)){const d=el('details'),s=el('summary','',m);d.append(s);
+  for(const o of by[m]){const r=el('div','opt'),lab=el('label'),inp=document.createElement('input');inp.dataset.key=o.key;inp.dataset.def=o.default;
+   if(o.type=='bool'){inp.type='checkbox';inp.checked=o.default=='Y'}else{inp.type='text';inp.value=o.default;inp.size=18}
+   lab.append(el('span','',o.desc||o.key),document.createElement('br'),el('code','',o.key));r.append(inp,lab);d.append(r)}
+  f.append(d)}}
+function collect(){const a={};for(const i of $('form').querySelectorAll('[data-key]')){
+ const v=i.type=='checkbox'?(i.checked?'Y':'N'):i.value;if(v!==i.dataset.def)a[i.dataset.key]=v}return a}
+document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{$('form').hidden=document.querySelector('input[name=mode]:checked').value!='guided'});
+$('start').onclick=async()=>{$('serr').textContent='';const mode=document.querySelector('input[name=mode]:checked').value;
+ if(!$('dry').checked&&!confirm('Start the real setup now? This changes the system and needs a reboot.'))return;
+ const r=await post('/api/setup/start',{mode,dry_run:$('dry').checked,answers:mode=='guided'?collect():{}});
+ if(!r.ok){$('serr').textContent=(await r.json()).error;return}offset=0;$('term').textContent='';showRun();poll()};
+function showRun(){$('setup-start').hidden=true;$('run').hidden=false}
+$('again').onclick=()=>{$('run').hidden=true;$('setup-start').hidden=false;$('again').hidden=true};
+const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';poll()});
+$('send').onclick=()=>send($('ans').value);$('enter').onclick=()=>send('');$('yes').onclick=()=>send('y');$('no').onclick=()=>send('n');
+$('ans').onkeydown=e=>{if(e.key=='Enter')send($('ans').value)};
+$('stop').onclick=()=>{if(confirm('Interrupt the setup? You can start it again later; finished modules are skipped safely.'))post('/api/setup/interrupt')};
+const LABEL={running:'Running…',done:'✓ Finished',failed:'✗ Failed — see the log above',interrupted:'Interrupted (reboot or restart) — you can start again; completed steps are skipped.'};
+async function poll(){clearTimeout(pollT);let again=true;
+ try{const L=await(await api('/api/setup/log?offset='+offset)).json();const t=$('term'),near=t.scrollTop+t.clientHeight>=t.scrollHeight-40;
+  if(L.text){t.textContent+=L.text;if(near)t.scrollTop=t.scrollHeight}offset=L.offset;
+  const s=await(await api('/api/setup/status')).json();
+  if(s.status){showRun();$('st').textContent=(s.dry_run?'[preview] ':'')+(LABEL[s.status]||s.status);$('st').className=s.status=='failed'?'bad':s.status=='done'?'ok':'';}
+  $('wait').hidden=!L.waiting;$('again').hidden=s.running;again=s.running;
+  $('send').disabled=$('enter').disabled=$('yes').disabled=$('no').disabled=!s.running;$('stop').disabled=!s.running;
+ }catch(e){if(e.message=='auth')return;$('st').textContent='Reconnecting… (the network may be restarting)'}
+ pollT=setTimeout(poll,again?1000:4000)}
+async function initSetup(){await loadCatalog();
+ const s=await(await api('/api/setup/status')).json();
+ if(s.status){const t=await(await api('/api/setup/log?offset=0')).json();$('term').textContent=t.text;offset=t.offset;showRun()}
+ poll()}
+
+/* ---------- Updates ---------- */
+async function refreshUpd(){const s=await(await api('/api/status')).json();
  $('play').textContent=s.playing?'⚠ An audio stream is running — updates are refused.':'No audio stream detected.';
  const L=$('list');L.replaceChildren();
  for(const c of s.components){const d=el('div','card'),r=el('div','row'),l=el('div');
@@ -319,15 +571,17 @@ async function refresh(){const s=await(await api('/api/status')).json();
   l.append(el('div','m',c.present?`installed ${c.installed||'?'} · latest ${c.latest||'unknown (offline?)'}`:'not installed'));
   r.append(l);
   if(c.present){const b=el('button','',c.update_available?'Update':'Up to date');b.disabled=!c.update_available||s.job.running||s.playing;
-   if(c.update_available){const w=el('span','up','update available');l.append(w)}else l.append(el('span','ok','✓'));
+   l.append(c.update_available?el('span','up','update available'):el('span','ok','✓'));
    b.onclick=async()=>{if(!confirm('Update '+c.label+'? The service is stopped and restarted.'))return;
-    const r=await api('/api/update/'+c.name,{method:'POST'});if(!r.ok)alert((await r.json()).error);refresh()};r.append(b)}
+    const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};r.append(b)}
   d.append(r);L.append(d)}
  const j=await(await api('/api/job')).json();$('log').textContent=j.log||'—';
- if(s.job.running)setTimeout(refresh,2000)}
+ if(s.job.running&&!$('upd').hidden)setTimeout(refreshUpd,2000)}
+
 $('go').onclick=async()=>{const r=await fetch('/login',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({token:$('tok').value})});
- if(r.ok)refresh();else $('err').textContent='Invalid token'};
-refresh().catch(()=>{});
+ if(r.ok)start();else $('err').textContent='Invalid token'};
+async function start(){try{await api('/api/setup/status');$('login').hidden=true;$('app').hidden=false;initSetup()}catch(e){}}
+start();
 </script></body></html>"""
 
 
@@ -394,7 +648,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             comps = [component_status(n, cfg) for n in COMPONENTS]
             return self._json(200, {
                 "components": comps, "playing": alsa_running(),
-                "job": {"running": JOB.running, "component": JOB.component, "rc": JOB.rc}})
+                "job": {"running": JOB.running or SETUP.running, "component": JOB.component, "rc": JOB.rc}})
+        if path == "/api/catalog":
+            try:
+                cat = parse_catalog((Path(os.environ.get("AUI_LIB_DIR", "/usr/local/lib/audiophile-ui")) / "answers-example.env").read_text())
+            except OSError:
+                cat = []
+            return self._json(200, {"options": cat})
+        if path == "/api/setup/status":
+            return self._json(200, SETUP.status())
+        if path == "/api/setup/log":
+            q = self.path.partition("?")[2]
+            off = 0
+            for kv in q.split("&"):
+                k, _, v = kv.partition("=")
+                if k == "offset" and v.isdigit():
+                    off = int(v)
+            return self._json(200, SETUP.read(off))
         if path == "/api/job":
             try:
                 log = JOB.log_path.read_text()[-20000:]
@@ -421,10 +691,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(401, {"error": "invalid token"})
         if not self._authed():
             return self._json(401, {"error": "auth required"})
+        if path.startswith("/api/setup/"):
+            return self._setup_post(path)
         m = re.fullmatch(r"/api/update/(drup|s2d|self)", path)
         if not m:
             return self._json(404, {"error": "not found"})
         name = m.group(1)
+        if SETUP.running:
+            return self._json(409, {"error": "a setup run is in progress"})
         if alsa_running():
             return self._json(409, {"error": "an audio stream is running — refusing to update"})
         try:
@@ -434,6 +708,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not JOB.start(name, steps):
             return self._json(409, {"error": "another update is already running"})
         self._json(202, {"started": name})
+
+    def _body(self) -> dict:
+        n = min(int(self.headers.get("Content-Length") or 0), 200_000)
+        try:
+            d = json.loads(self.rfile.read(n) or b"{}")
+            return d if isinstance(d, dict) else {}
+        except ValueError:
+            return {}
+
+    def _setup_post(self, path):
+        body = self._body()
+        try:
+            if path == "/api/setup/start":
+                if JOB.running:
+                    return self._json(409, {"error": "an update is running"})
+                answers = body.get("answers") or {}
+                if not isinstance(answers, dict):
+                    raise ValueError("answers must be an object")
+                SETUP.start(load_config(), body.get("mode", "interactive"), answers, bool(body.get("dry_run")))
+                return self._json(202, {"started": True})
+            if path == "/api/setup/input":
+                SETUP.send(str(body.get("text", "")))
+                return self._json(200, {"ok": True})
+            if path == "/api/setup/interrupt":
+                SETUP.interrupt()
+                return self._json(200, {"ok": True})
+        except (ValueError, RuntimeError) as e:
+            return self._json(400 if isinstance(e, ValueError) else 409, {"error": str(e)})
+        self._json(404, {"error": "not found"})
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -449,7 +752,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.last = time.time()
 
     def idle(self) -> bool:
-        return not JOB.running and time.time() - self.last > IDLE_EXIT_SECONDS
+        return not JOB.running and not SETUP.running and time.time() - self.last > IDLE_EXIT_SECONDS
 
 
 def main() -> int:

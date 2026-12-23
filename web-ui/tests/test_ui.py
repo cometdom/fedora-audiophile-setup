@@ -1,4 +1,4 @@
-import importlib.util, json, os, tempfile, threading, unittest, urllib.request, urllib.error
+import getpass, importlib.util, json, os, tempfile, threading, time, unittest, urllib.request, urllib.error
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("aui", Path(__file__).resolve().parents[1] / "audiophile-ui.py")
@@ -39,6 +39,99 @@ class Pure(unittest.TestCase):
             self.assertFalse(aui.alsa_running(t))
             (p / "status").write_text("state: RUNNING\nowner_pid: 1\n")
             self.assertTrue(aui.alsa_running(t))
+
+
+class Catalog(unittest.TestCase):
+    def test_real_catalog(self):
+        text = (Path(__file__).resolve().parents[2] / "extras" / "answers-example.env").read_text()
+        cat = aui.parse_catalog(text)
+        keys = {c["key"]: c for c in cat}
+        self.assertGreater(len(cat), 40)
+        self.assertEqual(keys["UA_KERNEL_RT"]["type"], "bool")
+        self.assertEqual(keys["UA_KERNEL_RT"]["module"], "01-kernel-rt")
+        self.assertEqual(keys["UA_WEBUI_DRUP_BUILD_ENV"]["default"], "LLVM=1")
+
+    def test_render_answers(self):
+        self.assertEqual(aui.render_answers({"UA_A": "Y"}), "UA_A=Y\n")
+        self.assertIn("'a b'", aui.render_answers({"UA_A": "a b"}))
+        for bad in ({"A": "1"}, {"UA_A": "x\ny"}, {"UA_a": "1"}, {"UA_A": 1}):
+            with self.assertRaises(ValueError):
+                aui.render_answers(bad)
+        # round-trip through a real shell: no injection
+        out = aui.render_answers({"UA_A": "$(echo pwned); `id` 'q'"})
+        r = __import__("subprocess").run(["bash", "-c", out + 'printf %s "$UA_A"'], capture_output=True, text=True)
+        self.assertEqual(r.stdout, "$(echo pwned); `id` 'q'")
+
+    def test_strip_ansi(self):
+        self.assertEqual(aui.strip_ansi("\x1b[0;32m[1] STEP\x1b[0m ok\r\n"), "[1] STEP ok\n")
+
+
+class SetupRunTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.t = Path(self.tmp.name)
+        aui.STATE_DIR = self.t / "state"
+        (self.t / "setup.sh").write_text('''#!/bin/bash
+[[ -t 0 ]] && echo "TTY=yes" || echo "TTY=no"
+echo "ARGS: $*  SUDO_USER=$SUDO_USER"
+while [[ $# -gt 0 ]]; do [[ "$1" == --answers ]] && source "$2"; shift; done
+if [[ -n "${UA_COLOR:-}" ]]; then echo "answer=$UA_COLOR"; exit 0; fi
+read -r -p "Name? " n; echo "hello $n"; exit 3
+''')
+        self.cfg = {"SELF_DIR": str(self.t), "USER_NAME": getpass.getuser()}
+        self.run_ = aui.SetupRun()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def wait(self, pred, timeout=8):
+        end = time.time() + timeout
+        while time.time() < end:
+            if pred():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_interactive_relays_prompt_and_input(self):
+        self.run_.start(self.cfg, "interactive", {}, False)
+        self.assertTrue(self.wait(lambda: "Name?" in self.run_.read(0)["text"]))
+        out = self.run_.read(0)["text"]
+        self.assertIn("TTY=yes", out)            # the wizard sees a real terminal
+        self.assertIn(f"SUDO_USER={getpass.getuser()}", out)
+        self.assertIn("--cli", out)
+        self.run_.send("bob")
+        self.assertTrue(self.wait(lambda: not self.run_.running))
+        self.assertIn("hello bob", self.run_.read(0)["text"])
+        st = self.run_.status()
+        self.assertEqual((st["status"], st["rc"]), ("failed", 3))   # rc!=0 is reported as failed
+
+    def test_guided_passes_answers(self):
+        self.run_.start(self.cfg, "guided", {"UA_COLOR": "blue sky"}, True)
+        self.assertTrue(self.wait(lambda: not self.run_.running))
+        out = self.run_.read(0)["text"]
+        self.assertIn("answer=blue sky", out)
+        self.assertIn("--unattended", out); self.assertIn("--dry-run", out)
+        self.assertEqual(self.run_.status()["status"], "done")
+        self.assertEqual(oct((aui.STATE_DIR / "answers.env").stat().st_mode & 0o777), "0o600")
+
+    def test_second_start_refused_and_reboot_is_interrupted(self):
+        self.run_.start(self.cfg, "interactive", {}, False)
+        self.assertTrue(self.wait(lambda: "Name?" in self.run_.read(0)["text"]))
+        with self.assertRaises(RuntimeError):
+            self.run_.start(self.cfg, "interactive", {}, False)
+        # a new process (service restarted after reboot) sees a stale "running" state
+        fresh = aui.SetupRun()
+        self.assertEqual(fresh.status()["status"], "interrupted")
+        self.run_.interrupt()
+        self.assertTrue(self.wait(lambda: not self.run_.running))
+
+    def test_rejects_bad_config_and_input(self):
+        with self.assertRaises(ValueError):
+            self.run_.start({"SELF_DIR": str(self.t / "nope"), "USER_NAME": "x"}, "interactive", {}, False)
+        with self.assertRaises(ValueError):
+            self.run_.start(self.cfg, "bogus", {}, False)
+        with self.assertRaises(RuntimeError):
+            self.run_.send("x")
 
 
 class Http(unittest.TestCase):
@@ -90,6 +183,12 @@ class Http(unittest.TestCase):
         # update of a component that is not installed -> 400, never starts a job
         c, body, _ = self.req("/api/update/drup", "POST", {}, {"X-AUI": "1", "Cookie": cookie})
         self.assertEqual(c, 400, body)
+        os.environ["AUI_LIB_DIR"] = str(Path(__file__).resolve().parents[2] / "extras")
+        c, body, _ = self.req("/api/catalog", headers={"Cookie": cookie})
+        self.assertEqual(c, 200); self.assertGreater(len(json.loads(body)["options"]), 40)
+        c, body, _ = self.req("/api/setup/start", "POST", {"mode": "interactive"}, {"X-AUI": "1", "Cookie": cookie})
+        self.assertEqual(c, 400, body)   # no SELF_DIR configured → refused, nothing launched
+        self.assertEqual(self.req("/api/setup/start", "POST", {}, {"X-AUI": "1"})[0], 401)
         self.assertEqual(self.req("/api/update/evil", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 404)
 
 

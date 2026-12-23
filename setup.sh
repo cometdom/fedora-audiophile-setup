@@ -14,6 +14,8 @@ LIB_DIR="$SCRIPT_DIR/lib"
 
 # shellcheck source=lib/common.sh
 source "$LIB_DIR/common.sh"
+# shellcheck source=lib/web-ui.sh
+source "$LIB_DIR/web-ui.sh"
 
 # --- CLI parsing ------------------------------------------------------------
 
@@ -23,6 +25,7 @@ SHOW_HELP=0
 
 UNATTENDED=0
 ANSWERS_FILE=""
+WEB_MODE=""   # "" = ask when interactive, "web" = --web, "cli" = --cli
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -30,6 +33,8 @@ while [[ $# -gt 0 ]]; do
         --only)       ONLY_MODULE="${2:-}"; shift ;;
         --unattended) UNATTENDED=1 ;;
         --answers)    ANSWERS_FILE="${2:-}"; shift ;;
+        --web)        WEB_MODE=web ;;
+        --cli)        WEB_MODE=cli ;;
         -h|--help)    SHOW_HELP=1 ;;
         *)            log_error "Unknown argument: $1"; SHOW_HELP=1 ;;
     esac
@@ -69,7 +74,14 @@ Usage:
   sudo ./setup.sh --answers <file>      Env file of UA_<KEY>=value overrides
                                         for --unattended prompts. See
                                         extras/answers-example.env.
+  sudo ./setup.sh --web                 Run the setup from a web browser on your
+                                        LAN (token-protected, survives reboots).
+  sudo ./setup.sh --cli                 Stay in the terminal, skip the question
+                                        about the web interface.
   sudo ./setup.sh --help                Show this help.
+
+With no option in an interactive terminal, you are first asked whether to
+use the web browser or this terminal.
 
 Available modules (in execution order):
 EOF
@@ -89,6 +101,18 @@ fi
 # --- Main dispatch ----------------------------------------------------------
 
 init_log
+
+# Web interface: explicit with --web; otherwise offered once, but only when the
+# intent is not already clear (no --only / --unattended / --dry-run / --cli)
+# and a human is at a terminal.
+if [[ -z "$WEB_MODE" && -z "$ONLY_MODULE" && "$UNATTENDED" -eq 0 && "$DRY_RUN" -eq 0 \
+      && -t 0 && -t 1 ]]; then
+    WEB_MODE=$(webui_ask_mode)
+fi
+if [[ "$WEB_MODE" == "web" ]]; then
+    webui_start
+    exit $?
+fi
 
 # Warn before anything runs: in RAM mode every change is discarded on reboot,
 # so the user must know now rather than after a whole install evaporates.

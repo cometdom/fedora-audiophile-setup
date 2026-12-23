@@ -1,8 +1,32 @@
-# Web UI (optional, v1: updates)
+# Web UI (optional)
 
-An optional browser page on your LAN that shows whether **DirettaRendererUPnP**, **slim2Diretta** and **this repository** have a newer release, and applies the update for you. Installed by module `15-web-ui` (asked at the end of the wizard, default **N**).
+An optional browser page on your LAN with two screens:
 
-> **Status — read first.** The detection, authentication and HTTP layer are unit-tested (`python3 -I web-ui/tests/test_ui.py`). The **apply** path (rebuild + redeploy) replays the components' own non-interactive entry points (`./install.sh --build` + `systemd/install-systemd.sh` for DRUP, `./install.sh --update` for slim2Diretta) and has **not yet been validated on real hardware**. Try it on a non-critical moment first.
+- **Setup** — runs this wizard from the browser (no terminal needed after the first command).
+- **Updates** — shows whether **DirettaRendererUPnP**, **slim2Diretta** and **this repository** have a newer release, and applies the update.
+
+## Starting it
+
+On a fresh install, run the usual command:
+
+```bash
+sudo ./setup.sh
+```
+
+Interactively it first asks **web browser or terminal?**. Pick the browser: the wizard prints an address (`http://<host-ip>:8090/`) and an access token, then you continue from another device on your network. Shortcuts: `sudo ./setup.sh --web` (browser) and `sudo ./setup.sh --cli` (terminal, no question). The question is skipped with `--unattended`, `--only` or `--dry-run`, so the Tune OS / kickstart integrations are unaffected.
+
+On an already-set-up host the **Updates** screen can also be installed by module `15-web-ui` (asked at the end of the wizard, default **N**).
+
+## Setup screen
+
+Two modes:
+
+- **Step by step** (default): the wizard runs in a pseudo-terminal and **every question is relayed to the browser** with an answer box — including the questions asked by DRUP's and slim2Diretta's own `install.sh`, which have no `UA_` key. Quick buttons: Enter / y / n.
+- **Advanced form**: the options of the unattended-answers contract (generated from `extras/answers-example.env`, so it never drifts from it). Only options you change are sent; everything else keeps the wizard's default. Runs as `setup.sh --unattended --answers …`. Network-interface pickers fall back to their defaults in this mode — use *Step by step* if you need to choose NICs.
+
+A **Preview** checkbox runs `--dry-run`. The output is streamed live. The kernel step needs a **reboot**: the UI is a socket-activated service, so it comes back at the same address after boot and shows the run as *interrupted* — start it again, finished modules are skipped. A **Stop** button sends Ctrl-C to the wizard.
+
+> **Status — read first.** Detection, authentication, the HTTP layer and the terminal relay (driven by a fake `setup.sh`) are unit-tested (`python3 -I web-ui/tests/test_ui.py`). Not yet validated on real hardware: the **setup run** end to end (browser ↔ wizard ↔ reboot ↔ browser) and the **apply** path (rebuild + redeploy) replays the components' own non-interactive entry points (`./install.sh --build` + `systemd/install-systemd.sh` for DRUP, `./install.sh --update` for slim2Diretta) Try both at a non-critical moment first.
 
 ## What it does not do
 
@@ -23,15 +47,15 @@ An optional browser page on your LAN that shows whether **DirettaRendererUPnP**,
 ## Install / use
 
 ```bash
-sudo ./setup.sh --only web-ui
+sudo ./setup.sh --only web-ui      # Updates screen on an existing host
 # then, from a LAN machine:
 #   http://<host-ip>:8090/      token: sudo cat /etc/audiophile-ui/token
 ```
 
-Unattended keys: `UA_WEBUI_INSTALL`, `UA_WEBUI_DRUP_BUILD_ENV`, `UA_WEBUI_S2D_BUILD_ENV` (see `extras/answers-example.env`).
+Module 15 keys: `UA_WEBUI_INSTALL`, `UA_WEBUI_DRUP_BUILD_ENV`, `UA_WEBUI_S2D_BUILD_ENV` (see `extras/answers-example.env`).
 
 The job log shown in the page is also in `/var/lib/audiophile-ui/job.log`.
 
 ## Roadmap (not implemented)
 
-Setup screen driving `setup.sh --unattended` from the `UA_<KEY>` contract; optional Tune Server free-edition install.
+Optional Tune Server free-edition install; a non-interactive mode for DRUP / slim2Diretta installs (so the *Advanced form* needs no relayed questions).
