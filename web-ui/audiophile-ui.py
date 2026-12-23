@@ -824,8 +824,7 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
 
 <div id="app" hidden>
 <section id="setup">
- <div id="setup-start">
-  <div class="card" id="sdkcard">
+  <div class="card" id="sdkcard" style="margin-top:20px">
    <div class="row" style="justify-content:space-between">
     <div><b>Diretta Host SDK</b><div class="muted small">Needed to build DirettaRendererUPnP and slim2Diretta. Skip it if you will not use them.</div></div>
     <span id="sdk-pill" class="pill idle"><span class="dot"></span><span id="sdk-pilltxt">…</span></span></div>
@@ -838,6 +837,7 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
    <p id="sdk-offline" class="small muted" hidden style="margin:.7rem 0 0">Diretta's download list could not be reached. Check the network, or copy the SDK to your home folder yourself.</p>
    <div class="term" id="sdk-log" hidden style="min-height:3rem;max-height:9rem"></div>
   </div>
+ <div id="setup-start">
   <div class="card hero">
    <h1>Set this machine up for audio</h1>
    <p>Installs a real-time kernel and tunes the system for the lowest jitter. You can follow everything from this page.</p>
@@ -876,6 +876,7 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
    </div>
    <div class="banner ok" id="bok" hidden><svg class="i"><use href="#i-check"/></svg><div><h3 id="bokt">Setup finished</h3><p id="bokp"></p>
      <div class="row"><button class="btn primary" id="b-reboot">Reboot now</button><button class="btn" id="offnow" hidden>Switch this web page off</button></div></div></div>
+   <div class="banner bad" id="bsdk" hidden><svg class="i"><use href="#i-info"/></svg><div><h3>The Diretta Host SDK is missing</h3><p>Use the <b>Diretta Host SDK</b> card at the top of this page to download it, then start the setup again — finished steps are skipped.</p></div></div>
    <div class="banner bad" id="bbad" hidden><svg class="i"><use href="#i-alert"/></svg><div><h3>The setup stopped with an error</h3><p>Nothing is lost: fix the cause below (or send the log to support), then start again — finished steps are skipped.</p>
      <div class="row"><button class="btn" id="copy"><svg class="i"><use href="#i-copy"/></svg>Copy the log</button></div></div></div>
   </div>
@@ -924,7 +925,7 @@ $('b-reboot').onclick=$('reboot').onclick;
 const NAMES={'01-kernel-rt':'Real-time kernel','02-system-tuning':'CPU isolation','03-network-stack':'Network','04-tmpfs-disk':'Fewer disk writes',
  '05-services-cleanup':'Services','06-cpu-states':'CPU power states','10-install-drup':'DirettaRendererUPnP','11-install-slim2diretta':'slim2Diretta',
  '12-install-slim2upnp':'slim2UPnP','13-ram-mode':'RAM mode','14-install-tune-server':'Tune Server','15-web-ui':'Web interface','99-finalize':'Finish'};
-let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='';
+let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='',sdkBusy=false;
 const dismissed=()=>sessionStorage.getItem('aui_dismissed')===String(lastStarted);
 async function loadCatalog(){const c=await(await api('/api/catalog')).json();catalog=c.options;const f=$('form');f.replaceChildren();
  const by={};for(const o of catalog)(by[o.module]=by[o.module]||[]).push(o);
@@ -951,8 +952,9 @@ async function loadSdk(){let s;try{s=await(await api('/api/sdk')).json()}catch(e
  $('sdk-pill').className='pill '+(inst.length?'ok':'idle');$('sdk-pilltxt').textContent=inst.length?'Found: '+inst[inst.length-1]:'Not installed';
  $('sdk-terms').href=s.terms_url;$('sdk-ask').hidden=!av||have;$('sdk-offline').hidden=!!av||inst.length>0;
  if(av)$('sdk-info').textContent=(inst.length?'A newer ':'')+'SDK is available: '+av.name+' — preview channel ('+s.source+'), may be unstable.';
- $('sdk-go').disabled=!$('sdk-ok').checked}
-$('sdk-ok').onchange=()=>{$('sdk-go').disabled=!$('sdk-ok').checked};
+ syncSdk()}
+function syncSdk(){$('sdk-go').disabled=!$('sdk-ok').checked||sdkBusy;$('sdk-go').title=sdkBusy?'Not while the setup is running':''}
+$('sdk-ok').onchange=syncSdk;
 $('sdk-go').onclick=async()=>{const r=await post('/api/sdk/download',{accept:$('sdk-ok').checked});if(!r.ok){alert((await r.json()).error);return}
  $('sdk-go').disabled=true;pollSdk()};
 async function pollSdk(){const j=await(await api('/api/job')).json();$('sdk-log').hidden=false;$('sdk-log').textContent=(j.log||'').slice(-1500);
@@ -990,11 +992,11 @@ async function poll(){clearTimeout(pollT);let again=true;
   if(s.status&&(viewing||s.running||!dismissed())){showRun();const [c,t]=LABEL[s.status]||['idle',s.status];
    $('pill').className='pill '+c;$('pilltxt').textContent=(s.dry_run?'Preview · ':'')+t;
    $('cur').textContent=s.status=='interrupted'?'(reboot or restart) — start again; finished steps are skipped':'';
-   const ended=!s.running;$('stop').hidden=ended;$('again3').hidden=!ended;
+   sdkBusy=!!s.running;syncSdk();const ended=!s.running;$('stop').hidden=ended;$('again3').hidden=!ended;
    const yn=/\[(Y\/n|y\/N)\]\s*$/.test(partial);
    const asking=s.running&&partial&&(L.waiting||yn);
    $('ask').hidden=!asking;if(asking){$('askq').textContent=partial.trim();$('yn').hidden=!yn}
-   $('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed');
+   const noSdk=ended&&s.status=='failed'&&/Diretta SDK not found/.test($('term').textContent);$('bsdk').hidden=!noSdk;$('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed'&&!noSdk);
    if(ended&&s.status=='done'){$('bokp').textContent=s.dry_run?'This was a preview: nothing was changed.':'Reboot to start on the real-time kernel.';
     $('b-reboot').hidden=!!s.dry_run;$('offnow').hidden=!s.autooff}
    again=s.running}
