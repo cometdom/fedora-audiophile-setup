@@ -199,6 +199,29 @@ class Sdk(unittest.TestCase):
             finally:
                 aui.UI_INSTALL_DIR, aui.UI_UNIT_DIR, aui.SYSTEMCTL, aui.SYSTEMD_RUN = old
 
+    def test_tune_version_comes_from_the_installed_binary(self):
+        with tempfile.TemporaryDirectory() as t:
+            tp = Path(t); old = (aui.TUNE_BIN, aui.TUNE_STATE, aui.TUNE_UNIT)
+            aui.TUNE_BIN, aui.TUNE_STATE, aui.TUNE_UNIT = tp / "tune-server", tp / "tune.env", tp / "no-unit"
+            def fake(body, mtime):
+                aui.TUNE_BIN.write_text("#!/bin/bash\n" + body + "\n"); aui.TUNE_BIN.chmod(0o755); os.utime(aui.TUNE_BIN, (mtime, mtime))
+            try:
+                self.assertIsNone(aui.tune_binary_version())                              # not installed
+                fake('echo "tune-server v1.0.0-rc21 (build 123)"', 1000)
+                self.assertEqual(aui.tune_binary_version(), "1.0.0-rc21")
+                aui.TUNE_STATE.write_text("TUNE_VERSION=1.0.0-rc20\nTUNE_DIRETTA=1\n")     # stale: updated by hand since
+                aui._tag_cache["tune-1"] = (time.time(), "1.0.0-rc21")
+                st = aui.tune_status()
+                self.assertEqual(st["installed"], "1.0.0-rc21"); self.assertFalse(st["update_available"])
+                fake('echo 1.0.0-rc22', 2000); self.assertEqual(aui.tune_binary_version(), "1.0.0-rc22")   # re-read when the binary changes
+                fake('echo "no version here"', 3000); self.assertIsNone(aui.tune_binary_version())
+                self.assertEqual(aui.tune_status()["installed"], "1.0.0-rc20")             # falls back to the state file
+                fake('echo 1.0.0; exit 3', 4000); self.assertIsNone(aui.tune_binary_version())  # failing binary: ignored
+                fake('sleep 30', 5000)
+                t0 = time.time(); self.assertIsNone(aui.tune_binary_version()); self.assertLess(time.time() - t0, 10)   # hang: killed
+            finally:
+                aui.TUNE_BIN, aui.TUNE_STATE, aui.TUNE_UNIT = old; aui._bin_cache.clear()
+
     def test_rebuild_forces_the_newest_sdk(self):
         with tempfile.TemporaryDirectory() as t:
             home = Path(t); (home / "DirettaRendererUPnP" / ".git").mkdir(parents=True)

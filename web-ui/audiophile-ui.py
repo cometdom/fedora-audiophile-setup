@@ -258,11 +258,40 @@ def tune_remote(diretta: bool) -> str | None:
     return pick
 
 
+TUNE_BIN = Path(os.environ.get("AUI_TUNE_BIN", "/opt/tune/tune-server"))
+_TUNE_VER = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?")
+_bin_cache: dict = {}
+
+
+def tune_binary_version() -> str | None:
+    """Version reported by the installed binary (`tune-server --version`), or None.
+    Authoritative: it stays right after a manual update, which the wizard's state file cannot see.
+    Cached per binary (mtime+size) so the status poll does not spawn it every time."""
+    try:
+        stt = TUNE_BIN.stat()
+    except OSError:
+        return None
+    key = (stt.st_mtime_ns, stt.st_size)
+    if _bin_cache.get("key") == key:
+        return _bin_cache["ver"]
+    ver = None
+    if TUNE_BIN.is_file() and os.access(TUNE_BIN, os.X_OK):
+        try:
+            r = subprocess.run([str(TUNE_BIN), "--version"], capture_output=True, text=True, timeout=5,
+                               stdin=subprocess.DEVNULL, cwd="/", env={"PATH": "/usr/bin:/bin"})
+            m = _TUNE_VER.search((r.stdout or "") + " " + (r.stderr or "")) if r.returncode == 0 else None
+            ver = m.group(0) if m else None
+        except (OSError, subprocess.SubprocessError):
+            ver = None
+    _bin_cache.update(key=key, ver=ver)
+    return ver
+
+
 def tune_status() -> dict:
     st = tune_state()
-    present = bool(st) or TUNE_UNIT.exists()
+    present = bool(st) or TUNE_UNIT.exists() or TUNE_BIN.exists()
     diretta = st.get("TUNE_DIRETTA") == "1" if st else TUNE_DIRETTA_DROPIN.exists()
-    installed = st.get("TUNE_VERSION") or None
+    installed = tune_binary_version() or st.get("TUNE_VERSION") or None
     latest = tune_remote(diretta)
     return {"name": "tune", "label": "Tune Server" + (" (Diretta build)" if diretta else ""), "dir": None,
             "installed": installed, "latest": latest, "present": present,
