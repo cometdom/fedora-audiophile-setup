@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import http.server
 import ipaddress
+import concurrent.futures
 import fcntl
 import json
 import os
@@ -464,7 +465,7 @@ def remote_latest(repo: str) -> str | None:
     hit = _tag_cache.get(repo)
     if hit and now - hit[0] < TAG_CACHE_SECONDS:
         return hit[1]
-    out = run_out(["git", "ls-remote", "--tags", "--refs", repo], timeout=15)
+    out = run_out(["git", "ls-remote", "--tags", "--refs", repo], timeout=8)
     tag = None
     if out:
         tag = latest_tag(line.split("refs/tags/")[-1] for line in out.splitlines() if "refs/tags/" in line)
@@ -540,134 +541,343 @@ def plan_steps(name: str, cfg: dict):
 # HTTP
 # --------------------------------------------------------------------------
 
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Audiophile setup</title><style>
-:root{color-scheme:light dark;--b:#d0d7de;--m:#6b7280}
-body{font:15px/1.5 system-ui,sans-serif;max-width:52rem;margin:1.5rem auto;padding:0 1rem}
-h1{font-size:1.3rem;margin:.2rem 0 .8rem}h2{font-size:1.05rem}
-.card{border:1px solid var(--b);border-radius:8px;padding:.7rem 1rem;margin:.7rem 0}
-.row{display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap}
-.m{color:var(--m);font-size:.85rem}button{font:inherit;padding:.35rem .8rem;border-radius:6px;cursor:pointer}
-pre{background:rgba(127,127,127,.12);padding:.6rem;border-radius:6px;max-height:26rem;overflow:auto;white-space:pre-wrap;word-break:break-word}
-.ok{color:#1a7f37}.up{color:#b35900;font-weight:600}.bad{color:#cf222e}input[type=text],input[type=password]{font:inherit;padding:.35rem}
-nav{display:flex;gap:.4rem;margin-bottom:.6rem}nav button[aria-pressed=true]{font-weight:700;border-width:2px}
-details{margin:.4rem 0}summary{cursor:pointer;font-weight:600}.opt{display:flex;gap:.6rem;align-items:flex-start;padding:.25rem 0}
-.opt label{flex:1}.opt code{font-size:.78rem;color:var(--m)}
-.wait{background:#fff8c5;color:#4d3800;padding:.1rem .5rem;border-radius:6px}
-</style></head><body><h1>Audiophile setup</h1>
-<div id="login" hidden><p>Enter the access token shown in the terminal (or <code>sudo cat /etc/audiophile-ui/token</code> on the host).</p>
-<input id="tok" type="password" autocomplete="current-password"> <button id="go">Sign in</button> <span id="err" class="m"></span></div>
-<div id="app" hidden>
-<nav><button id="t-setup" aria-pressed="true">Setup</button><button id="t-upd" aria-pressed="false">Updates</button>
-<span style="flex:1"></span><button id="reboot" title="Restart this machine">⟳ Reboot</button><button id="poweroff" title="Shut this machine down">⏻ Shut down</button></nav>
-<p id="pw" class="card" hidden></p>
+<meta name="color-scheme" content="dark light">
+<title>Audiophile Setup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23151720'/%3E%3Cpath d='M5 16h3l2-7 4 14 4-18 3 11h6' fill='none' stroke='%23f0a93a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{
+ --bg:#0d0e11;--bg2:#13151a;--surface:#171a20;--raised:#1e222a;--line:#2a2f39;--line2:#383e4a;
+ --text:#ebe8e2;--muted:#8d93a0;--accent:#f0a93a;--accent-ink:#1a1204;--accent-soft:rgba(240,169,58,.13);
+ --ok:#5cc08b;--ok-soft:rgba(92,192,139,.14);--bad:#ee6b73;--bad-soft:rgba(238,107,115,.14);--info:#7aa8f0;
+ --warn:#f0a93a;--shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px -12px rgba(0,0,0,.6);
+ --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+ --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace;
+ --r:14px;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{
+ --bg:#f4f1ea;--bg2:#ece8de;--surface:#fffdf9;--raised:#f6f2e9;--line:#e0dacb;--line2:#cfc7b3;
+ --text:#23201a;--muted:#6f6a5d;--accent:#b8680a;--accent-ink:#fff;--accent-soft:rgba(184,104,10,.1);
+ --ok:#1f7a4d;--ok-soft:rgba(31,122,77,.1);--bad:#b4232f;--bad-soft:rgba(180,35,47,.09);--info:#2a62b8;--warn:#b8680a;
+ --shadow:0 1px 2px rgba(60,40,0,.06),0 8px 24px -14px rgba(60,40,0,.25);color-scheme:light}}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;font:15px/1.55 var(--sans);color:var(--text);background:radial-gradient(1100px 420px at 50% -120px,var(--accent-soft),transparent 70%),var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased}
+.wrap{max-width:880px;margin:0 auto;padding:0 18px 56px}
+/* header */
+header{position:sticky;top:0;z-index:5;backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 80%,transparent);border-bottom:1px solid var(--line)}
+.bar{max-width:880px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.01em}
+.brand svg{width:30px;height:30px;flex:none}.brand small{display:block;font-weight:500;color:var(--muted);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase}
+.sp{flex:1}
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--muted);padding:.38rem .95rem;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--text);box-shadow:0 1px 0 var(--line2) inset,0 1px 3px rgba(0,0,0,.25)}
+.icons{display:flex;gap:6px}
+/* controls */
+button{font:inherit;cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:.5rem;border:1px solid var(--line2);background:var(--raised);color:var(--text);padding:.5rem .95rem;border-radius:10px;font-weight:600;transition:transform .06s,border-color .15s,background .15s}
+.btn:hover:not(:disabled){border-color:var(--muted)}.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:0 6px 20px -8px var(--accent)}
+.btn.primary:hover:not(:disabled){filter:brightness(1.06);border-color:var(--accent)}
+.btn.lg{padding:.8rem 1.5rem;font-size:1.02rem;border-radius:12px}
+.btn.ghost{background:transparent}.btn.danger{color:var(--bad)}.btn.sm{padding:.3rem .65rem;font-size:.85rem;border-radius:8px}
+.ibtn{width:38px;height:38px;padding:0;justify-content:center;border-radius:10px}
+.ibtn svg{width:18px;height:18px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.i{width:1.1em;height:1.1em;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin:16px 0;box-shadow:var(--shadow)}
+.hero{padding:26px 24px}
+.hero h1{margin:0 0 6px;font-size:1.55rem;line-height:1.2;letter-spacing:-.01em}
+.hero p{margin:.2rem 0;color:var(--muted)}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 4px}
+.fact{display:inline-flex;gap:.45rem;align-items:center;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:.28rem .8rem;font-size:.86rem;color:var(--muted)}
+.fact svg{color:var(--accent)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+@media (max-width:640px){.modes{grid-template-columns:1fr}.bar{flex-wrap:wrap}.brand small{display:none}}
+.mode{position:relative;display:block;border:1.5px solid var(--line);border-radius:12px;padding:14px 16px 14px 46px;cursor:pointer;background:var(--bg2);transition:border-color .15s,background .15s}
+.mode:hover{border-color:var(--line2)}
+.mode input{position:absolute;opacity:0}
+.mode::before{content:"";position:absolute;left:16px;top:17px;width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);background:transparent}
+.mode:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.mode:has(input:checked)::before{border-color:var(--accent);background:radial-gradient(circle,var(--accent) 0 4px,transparent 5px)}
+.mode:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.mode b{display:block}.mode span{color:var(--muted);font-size:.9rem}
+.tag{display:inline-block;margin-left:.4rem;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:.05rem .5rem;vertical-align:1px}
+.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+/* switch */
+.sw{position:relative;display:inline-flex;align-items:center;gap:.7rem;cursor:pointer;user-select:none}
+.sw input{position:absolute;opacity:0}
+.sw i{width:40px;height:23px;border-radius:999px;background:var(--line2);position:relative;flex:none;transition:background .15s}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.sw input:checked+i{background:var(--accent)}.sw input:checked+i::after{transform:translateX(17px)}
+.sw input:focus-visible+i{outline:2px solid var(--accent);outline-offset:2px}
+/* form */
+details.mod{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--bg2)}
+details.mod summary{cursor:pointer;padding:.7rem 1rem;font-weight:650;display:flex;align-items:center;gap:.6rem;list-style:none}
+details.mod summary::-webkit-details-marker{display:none}
+details.mod summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+details.mod[open] summary::before{transform:rotate(45deg)}
+details.mod summary small{color:var(--muted);font-weight:500;margin-left:auto;font-family:var(--mono);font-size:.74rem}
+.opts{padding:2px 16px 12px;border-top:1px solid var(--line)}
+.opt{display:flex;gap:14px;align-items:center;padding:.6rem 0;border-bottom:1px dashed var(--line)}.opt:last-child{border:0}
+.opt .d{flex:1;min-width:0}.opt .d small{display:block;color:var(--muted);font-family:var(--mono);font-size:.72rem;word-break:break-all}
+.opt input[type=text]{width:12rem;max-width:42vw}
+input[type=text],input[type=password]{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line2);border-radius:9px;padding:.5rem .7rem}
+input[type=text]:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+/* run */
+.status{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:.4rem;padding:.2rem .7rem;border-radius:999px;font-size:.82rem;font-weight:650;border:1px solid transparent}
+.pill.run{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.pill.ok{color:var(--ok);background:var(--ok-soft)}.pill.bad{color:var(--bad);background:var(--bad-soft)}.pill.idle{color:var(--muted);background:var(--bg2);border-color:var(--line)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor}.pill.run .dot{animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.prog{height:7px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);overflow:hidden;margin:12px 0 4px}
+.prog>div{height:100%;width:0;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#fff));border-radius:999px;transition:width .5s}
+.pcap{color:var(--muted);font-size:.86rem;display:flex;justify-content:space-between;gap:1rem}
+.term{background:#0a0b0e;color:#d7d9de;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:12.5px/1.55 var(--mono);max-height:25rem;min-height:9rem;overflow:auto;white-space:pre-wrap;word-break:break-word;margin-top:14px}
+@media (prefers-color-scheme:light){.term{background:#17181c;border-color:#17181c}}
+.term .ln{display:block}.term .t{color:#6b7080}
+.term .lv{display:inline-block;min-width:3.7em;font-weight:700}
+.term .STEP .lv,.term .STEP .m{color:#f0a93a;font-weight:700}.term .INFO .lv{color:#7aa8f0}.term .WARN .lv,.term .WARN .m{color:#f6c25b}
+.term .ERROR .lv,.term .ERROR .m{color:#ff7b83}.term .part{color:#fff;display:block}
+.term .part::after{content:"▍";color:#f0a93a;animation:pulse 1s infinite;margin-left:1px}
+.ask{border:1.5px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:14px 16px;margin-top:14px}
+.ask .q{font-weight:650;margin-bottom:10px;white-space:pre-wrap;word-break:break-word}
+.ask .row{gap:8px}.ask input[type=text]{flex:1;min-width:10rem}
+.banner{display:flex;gap:14px;align-items:flex-start;border-radius:12px;padding:14px 16px;margin-top:14px;border:1px solid}
+.banner.ok{background:var(--ok-soft);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+.banner.bad{background:var(--bad-soft);border-color:color-mix(in srgb,var(--bad) 35%,transparent)}
+.banner svg{width:22px;height:22px;margin-top:2px;flex:none}.banner.ok svg{color:var(--ok)}.banner.bad svg{color:var(--bad)}
+.banner h3{margin:0 0 2px;font-size:1rem}.banner p{margin:.1rem 0;color:var(--muted)}.banner .row{margin-top:10px;gap:8px}
+/* updates */
+.comp{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.comp h3{margin:0;font-size:1.02rem}.comp .meta{color:var(--muted);font-size:.86rem;font-family:var(--mono)}
+.muted{color:var(--muted)}.small{font-size:.86rem}
+.note{display:flex;gap:.6rem;color:var(--muted);font-size:.86rem;margin:14px 2px}
+.note svg{color:var(--accent);margin-top:3px}
+h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:26px 2px 8px}
+/* overlay */
+#pw{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+#pw[hidden]{display:none}
+#pw .box{max-width:30rem}#pw h2{margin:14px 0 6px}#pw p{color:var(--muted)}
+.spin{width:38px;height:38px;border-radius:50%;border:3px solid var(--line2);border-top-color:var(--accent);animation:sp 1s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+#login{max-width:26rem;margin:12vh auto 0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-reboot" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></symbol>
+<symbol id="i-net" viewBox="0 0 24 24"><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17.5v.01"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8v.01"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+</defs></svg>
 
+<header><div class="bar">
+ <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--raised)" stroke="var(--line2)"/><path d="M5 16h3l2-7 4 14 4-18 3 11h6" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div>Audiophile Setup<small>Fedora · Diretta</small></div></div>
+ <div class="sp"></div>
+ <div class="seg" role="tablist"><button id="t-setup" aria-pressed="true">Setup</button><button id="t-upd" aria-pressed="false">Updates</button></div>
+ <div class="icons">
+  <button class="btn ibtn" id="reboot" title="Reboot this machine" aria-label="Reboot"><svg class="i"><use href="#i-reboot"/></svg></button>
+  <button class="btn ibtn danger" id="poweroff" title="Shut this machine down" aria-label="Shut down"><svg class="i"><use href="#i-power"/></svg></button>
+ </div>
+</div></header>
+
+<div class="wrap">
+<div id="login" class="card" hidden><h2 style="margin-top:0">Sign in</h2>
+ <p class="muted">Enter the access token (<code>sudo cat /etc/audiophile-ui/token</code> on the host).</p>
+ <div class="row"><input id="tok" type="password" autocomplete="current-password" style="flex:1"><button class="btn primary" id="go">Sign in</button></div><p id="err" class="small" style="color:var(--bad)"></p></div>
+
+<div id="app" hidden>
 <section id="setup">
  <div id="setup-start">
-  <p>The setup installs a real-time kernel and tunes this machine for audio. Plan on <b>20–60 minutes</b> and at least one reboot — this page comes back by itself after the reboot.</p>
-  <div class="card"><label><input type="radio" name="mode" value="interactive" checked> <b>Step by step</b> — the wizard's questions appear here, one at a time (recommended).</label><br>
-  <label><input type="radio" name="mode" value="guided"> <b>Advanced form</b> — set the options below, then run without questions (unset options keep the wizard's default).</label><br>
-  <label><input type="checkbox" id="dry"> Preview only (<code>--dry-run</code>): show what would be done, change nothing.</label></div>
-  <div id="form" hidden></div>
-  <p class="m">The network may drop for a few seconds while the setup runs; this page reconnects on its own.</p>
-  <button id="start">Start setup</button> <span id="serr" class="bad"></span>
+  <div class="card hero">
+   <h1>Set this machine up for audio</h1>
+   <p>Installs a real-time kernel and tunes the system for the lowest jitter. You can follow everything from this page.</p>
+   <div class="facts">
+    <span class="fact"><svg class="i"><use href="#i-clock"/></svg>20–60 minutes</span>
+    <span class="fact"><svg class="i"><use href="#i-reboot"/></svg>at least one reboot</span>
+    <span class="fact"><svg class="i"><use href="#i-bolt"/></svg>this page comes back by itself</span>
+   </div>
+   <div class="modes" role="radiogroup" aria-label="Setup mode">
+    <label class="mode"><input type="radio" name="mode" value="interactive" checked><b>Step by step <span class="tag">recommended</span></b><span>The wizard asks its questions here, one at a time. Nothing to prepare.</span></label>
+    <label class="mode"><input type="radio" name="mode" value="guided"><b>Advanced form</b><span>Choose every option up front, then run without questions.</span></label>
+   </div>
+   <div id="form" hidden></div>
+   <div class="row" style="justify-content:space-between;margin-top:8px">
+    <label class="sw"><input type="checkbox" id="dry"><i></i><span><b>Preview only</b> <span class="muted small">— show what would change, change nothing</span></span></label>
+    <button class="btn primary lg" id="start"><svg class="i"><use href="#i-play"/></svg>Start setup</button>
+   </div>
+   <p id="serr" class="small" style="color:var(--bad);margin:10px 0 0"></p>
+   <p class="note"><svg class="i"><use href="#i-net"/></svg><span>The network may drop for a few seconds while the setup runs; this page reconnects on its own.</span></p>
+  </div>
  </div>
+
  <div id="run" hidden>
-  <p><b id="st">—</b> <span id="wait" class="wait" hidden>⏳ waiting for your answer</span></p>
-  <p id="off" class="card" hidden>Setup is finished. This web page switches itself off a few minutes after you leave it (the port closes). <button id="offnow">Switch it off now</button></p>
-  <pre id="term">—</pre>
-  <div class="row"><div><input type="text" id="ans" size="34" placeholder="Your answer…" autocomplete="off">
-   <button id="send">Send</button> <button id="enter">Enter</button> <button id="yes">y</button> <button id="no">n</button></div>
-   <div><button id="stop">Stop</button> <button id="again" hidden>Back</button></div></div>
+  <div class="card">
+   <div class="status"><span id="pill" class="pill idle"><span class="dot"></span><span id="pilltxt">—</span></span>
+    <span id="cur" class="muted small"></span><span class="sp"></span>
+    <button class="btn sm danger" id="stop">Stop</button><button class="btn sm" id="again3" hidden>Back to start</button></div>
+   <div class="prog" id="progw" hidden><div id="prog"></div></div>
+   <div class="pcap" id="pcap" hidden><span id="pc1"></span><span id="pc2"></span></div>
+   <div class="term" id="term" tabindex="0" aria-live="polite"></div>
+   <div class="ask" id="ask" hidden>
+    <div class="q" id="askq"></div>
+    <div class="row"><span id="yn" class="row" hidden><button class="btn primary" id="yes">Yes</button><button class="btn" id="no">No</button></span>
+     <input type="text" id="ans" placeholder="Type your answer…" autocomplete="off" aria-label="Your answer">
+     <button class="btn" id="send">Send</button><button class="btn ghost" id="enter" title="Accept the default (just press Enter)">Enter</button></div>
+   </div>
+   <div class="banner ok" id="bok" hidden><svg class="i"><use href="#i-check"/></svg><div><h3 id="bokt">Setup finished</h3><p id="bokp"></p>
+     <div class="row"><button class="btn primary" id="b-reboot">Reboot now</button><button class="btn" id="offnow" hidden>Switch this web page off</button></div></div></div>
+   <div class="banner bad" id="bbad" hidden><svg class="i"><use href="#i-alert"/></svg><div><h3>The setup stopped with an error</h3><p>Nothing is lost: fix the cause below (or send the log to support), then start again — finished steps are skipped.</p>
+     <div class="row"><button class="btn" id="copy"><svg class="i"><use href="#i-copy"/></svg>Copy the log</button></div></div></div>
+  </div>
  </div>
 </section>
 
-<section id="upd" hidden><p id="play" class="m"></p><div id="list"></div>
-<p class="m">System packages (<code>dnf update</code>) are intentionally not offered here: they can pull a non-RT kernel.</p>
-<h2>Job log</h2><pre id="log">—</pre></section>
+<section id="upd" hidden>
+ <h2 class="sec">Installed software</h2>
+ <div id="play" class="pill idle" style="margin:4px 2px"></div>
+ <div id="list"></div>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span>System packages (<code>dnf update</code>) are intentionally not offered here: they can pull a non-RT kernel.</span></p>
+ <h2 class="sec">Update log</h2>
+ <div class="term" id="log">—</div>
+</section>
 </div>
+</div>
+<div id="pw" hidden><div class="box"><div class="spin" id="spin"></div><h2 id="pwt"></h2><p id="pwp"></p></div></div>
+
 <script>
 const H={'X-AUI':'1'},$=id=>document.getElementById(id);
 async function api(p,o={}){const r=await fetch(p,{...o,headers:{...H,'Content-Type':'application/json',...(o.headers||{})}});
  if(r.status==401){$('login').hidden=false;$('app').hidden=true;throw new Error('auth')}return r}
 const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b||{})});
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function svg(id){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','i');
+ const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#'+id);s.append(u);return s}
 function tab(n){$('setup').hidden=n!='setup';$('upd').hidden=n!='upd';
  $('t-setup').setAttribute('aria-pressed',n=='setup');$('t-upd').setAttribute('aria-pressed',n=='upd');if(n=='upd')refreshUpd()}
 $('t-setup').onclick=()=>tab('setup');$('t-upd').onclick=()=>tab('upd');
 
 /* ---------- Power ---------- */
+function overlay(title,text,spin){$('pw').hidden=false;$('pwt').textContent=title;$('pwp').textContent=text;$('spin').hidden=!spin}
 async function power(action,force){
  const r=await post('/api/power',{action,force:!!force});const j=await r.json().catch(()=>({}));
  if(r.status==409&&j.playing){if(confirm('Audio is playing. '+(action=='reboot'?'Reboot':'Shut down')+' anyway?'))return power(action,true);return}
  if(!r.ok){alert(j.error||'refused');return}
- const pw=$('pw');pw.hidden=false;$('reboot').disabled=$('poweroff').disabled=true;clearTimeout(pollT);
- if(action=='poweroff'){pw.textContent='The machine is shutting down. You can close this tab. Switch it back on with its power button.';return}
- pw.textContent='Rebooting… this page reconnects by itself. (If the setup was already finished, the web page stays switched off after the reboot — that is expected.)';
+ clearTimeout(pollT);
+ if(action=='poweroff'){overlay('Shutting down','You can close this tab. Switch the machine back on with its power button.',false);return}
+ overlay('Rebooting…','This page reconnects by itself. If the setup was already finished, the web page stays switched off after the reboot — that is expected.',true);
  let down=false;const t=setInterval(async()=>{try{const x=await fetch('/',{cache:'no-store'});if(x.ok&&down){clearInterval(t);location.reload()}}catch(e){down=true}},3000)}
 $('reboot').onclick=()=>{if(confirm('Reboot the machine now?'))power('reboot')};
 $('poweroff').onclick=()=>{if(confirm('Shut the machine down now? You will need to press its power button to start it again.'))power('poweroff')};
+$('b-reboot').onclick=$('reboot').onclick;
 
-/* ---------- Setup ---------- */
+/* ---------- Setup: form ---------- */
+const NAMES={'01-kernel-rt':'Real-time kernel','02-system-tuning':'CPU isolation','03-network-stack':'Network','04-tmpfs-disk':'Fewer disk writes',
+ '05-services-cleanup':'Services','06-cpu-states':'CPU power states','10-install-drup':'DirettaRendererUPnP','11-install-slim2diretta':'slim2Diretta',
+ '12-install-slim2upnp':'slim2UPnP','13-ram-mode':'RAM mode','15-web-ui':'Web interface','99-finalize':'Finish'};
 let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='';
 const dismissed=()=>sessionStorage.getItem('aui_dismissed')===String(lastStarted);
 async function loadCatalog(){const c=await(await api('/api/catalog')).json();catalog=c.options;const f=$('form');f.replaceChildren();
  const by={};for(const o of catalog)(by[o.module]=by[o.module]||[]).push(o);
- for(const m of Object.keys(by)){const d=el('details'),s=el('summary','',m);d.append(s);
-  for(const o of by[m]){const r=el('div','opt'),lab=el('label'),inp=document.createElement('input');inp.dataset.key=o.key;inp.dataset.def=o.default;
-   if(o.type=='bool'){inp.type='checkbox';inp.checked=o.default=='Y'}else{inp.type='text';inp.value=o.default;inp.size=18}
-   lab.append(el('span','',o.desc||o.key),document.createElement('br'),el('code','',o.key));r.append(inp,lab);d.append(r)}
-  f.append(d)}}
+ for(const m of Object.keys(by).sort()){const d=el('details','mod'),s=el('summary','',NAMES[m]||m);s.append(el('small','',m));d.append(s);
+  const box=el('div','opts');
+  for(const o of by[m]){const r=el('div','opt'),dd=el('div','d'),inp=document.createElement('input');inp.dataset.key=o.key;inp.dataset.def=o.default;
+   dd.append(document.createTextNode(o.desc||o.key),el('small','',o.key));
+   if(o.type=='bool'){inp.type='checkbox';inp.checked=o.default=='Y';const w=el('label','sw');w.append(inp,document.createElement('i'));r.append(dd,w)}
+   else{inp.type='text';inp.value=o.default;r.append(dd,inp)}
+   box.append(r)}
+  d.append(box);f.append(d)}}
 function collect(){const a={};for(const i of $('form').querySelectorAll('[data-key]')){
  const v=i.type=='checkbox'?(i.checked?'Y':'N'):i.value;if(v!==i.dataset.def)a[i.dataset.key]=v}return a}
 document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{$('form').hidden=document.querySelector('input[name=mode]:checked').value!='guided'});
 $('start').onclick=async()=>{$('serr').textContent='';const mode=document.querySelector('input[name=mode]:checked').value;
  if(!$('dry').checked&&!confirm('Start the real setup now? This changes the system and needs a reboot.'))return;
  const r=await post('/api/setup/start',{mode,dry_run:$('dry').checked,answers:mode=='guided'?collect():{}});
- if(!r.ok){$('serr').textContent=(await r.json()).error;return}offset=0;$('term').textContent='';sessionStorage.removeItem('aui_dismissed');showRun();poll()};
+ if(!r.ok){$('serr').textContent=(await r.json()).error;return}
+ resetTerm();sessionStorage.removeItem('aui_dismissed');showRun();poll()};
+
+/* ---------- Setup: run view ---------- */
+let partial='',total=0,cur=0,curName='',nLines=0;
+function resetTerm(){offset=0;partial='';total=0;cur=0;curName='';nLines=0;$('term').replaceChildren();progress()}
+function addLine(l){const m=/^\[(\d\d:\d\d:\d\d)\]\s+(STEP|INFO|WARN|ERROR)\s?(.*)$/.exec(l);const d=el('span','ln');
+ if(m){const msg=m[3].trim();d.className='ln '+m[2];d.append(el('span','t',m[1]+' '),el('span','lv',m[2]),el('span','m',' '+msg));
+  let x=/Running (\d+) module/.exec(msg);if(x)total=+x[1];
+  x=/^→\s*(\S+)/.exec(msg);if(x&&m[2]=='STEP'){cur++;curName=x[1]}}
+ else d.textContent=l;
+ $('term').append(d);if(++nLines>4000){$('term').firstChild.remove();nLines--}}
+function feed(text){if(!text)return;const t=$('term');const near=t.scrollTop+t.clientHeight>=t.scrollHeight-40;
+ const old=t.querySelector('.part');if(old)old.remove();
+ const parts=(partial+text).split('\n');partial=parts.pop();for(const l of parts)addLine(l);
+ if(partial){const p=el('span','part',partial);t.append(p)}
+ progress();if(near)t.scrollTop=t.scrollHeight}
+function progress(){const has=total>0&&cur>0;$('progw').hidden=$('pcap').hidden=!has;if(!has)return;
+ $('prog').style.width=Math.min(100,Math.round(cur/total*100))+'%';$('pc1').textContent='Step '+Math.min(cur,total)+' of '+total;$('pc2').textContent=(NAMES[curName]||curName)||''}
 function showRun(){viewing=true;$('setup-start').hidden=true;$('run').hidden=false}
-$('again').onclick=()=>{viewing=false;sessionStorage.setItem('aui_dismissed',String(lastStarted));$('run').hidden=true;$('setup-start').hidden=false};
+function back(){viewing=false;sessionStorage.setItem('aui_dismissed',String(lastStarted));$('run').hidden=true;$('setup-start').hidden=false}
+$('again3').onclick=back;
 const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';poll()});
 $('send').onclick=()=>send($('ans').value);$('enter').onclick=()=>send('');$('yes').onclick=()=>send('y');$('no').onclick=()=>send('n');
 $('ans').onkeydown=e=>{if(e.key=='Enter')send($('ans').value)};
-$('offnow').onclick=async()=>{if(!confirm('Switch the web interface off now? Re-enable later with: sudo ./setup.sh --web'))return;await post('/api/shutdown');document.body.textContent='Web interface switched off. You can close this tab.'};
-$('stop').onclick=()=>{if(confirm('Interrupt the setup? You can start it again later; finished modules are skipped safely.'))post('/api/setup/interrupt')};
-const LABEL={running:'Running…',done:'✓ Finished',failed:'✗ Failed — see the log above',interrupted:'Interrupted (reboot or restart) — you can start again; completed steps are skipped.'};
+$('stop').onclick=()=>{if(confirm('Interrupt the setup? You can start it again later; finished steps are skipped safely.'))post('/api/setup/interrupt')};
+$('offnow').onclick=async()=>{if(!confirm('Switch the web interface off now? Re-enable it later with: sudo ./setup.sh --web'))return;await post('/api/shutdown');overlay('Web interface switched off','You can close this tab.',false)};
+$('copy').onclick=async()=>{const txt=$('term').innerText;try{await navigator.clipboard.writeText(txt)}catch(e){const a=document.createElement('textarea');a.value=txt;document.body.append(a);a.select();document.execCommand('copy');a.remove()}$('copy').lastChild.textContent='Copied ✓'};
+const LABEL={running:['run','Running'],done:['ok','Finished'],failed:['bad','Failed'],interrupted:['idle','Interrupted']};
 async function poll(){clearTimeout(pollT);let again=true;
- try{const L=await(await api('/api/setup/log?offset='+offset)).json();const t=$('term'),near=t.scrollTop+t.clientHeight>=t.scrollHeight-40;
-  if(L.text){t.textContent+=L.text;if(near)t.scrollTop=t.scrollHeight}offset=L.offset;
-  const s=await(await api('/api/setup/status')).json();
-  lastStarted=s.started||'';
-  if(s.status&&(viewing||s.running||!dismissed())){showRun();$('st').textContent=(s.dry_run?'[preview] ':'')+(LABEL[s.status]||s.status);$('st').className=s.status=='failed'?'bad':s.status=='done'?'ok':'';}
-  $('wait').hidden=!L.waiting;$('off').hidden=!s.autooff;$('again').hidden=!!s.running;again=!!s.running;
-  $('send').disabled=$('enter').disabled=$('yes').disabled=$('no').disabled=!s.running;$('stop').disabled=!s.running;
- }catch(e){if(e.message=='auth')return;$('st').textContent='Reconnecting… (the network may be restarting)'}
+ try{const L=await(await api('/api/setup/log?offset='+offset)).json();feed(L.text);offset=L.offset;
+  const s=await(await api('/api/setup/status')).json();lastStarted=s.started||'';
+  if(s.status&&(viewing||s.running||!dismissed())){showRun();const [c,t]=LABEL[s.status]||['idle',s.status];
+   $('pill').className='pill '+c;$('pilltxt').textContent=(s.dry_run?'Preview · ':'')+t;
+   $('cur').textContent=s.status=='interrupted'?'(reboot or restart) — start again; finished steps are skipped':'';
+   const ended=!s.running;$('stop').hidden=ended;$('again3').hidden=!ended;
+   const yn=/\[(Y\/n|y\/N)\]\s*$/.test(partial);
+   const asking=s.running&&partial&&(L.waiting||yn);
+   $('ask').hidden=!asking;if(asking){$('askq').textContent=partial.trim();$('yn').hidden=!yn}
+   $('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed');
+   if(ended&&s.status=='done'){$('bokp').textContent=s.dry_run?'This was a preview: nothing was changed.':'Reboot to start on the real-time kernel.';
+    $('b-reboot').hidden=!!s.dry_run;$('offnow').hidden=!s.autooff}
+   again=s.running}
+ }catch(e){if(e.message=='auth')return;$('pilltxt').textContent='Reconnecting…';$('pill').className='pill idle'}
  pollT=setTimeout(poll,again?1000:4000)}
 async function initSetup(){await loadCatalog();
- const s=await(await api('/api/setup/status')).json();
- lastStarted=s.started||'';
- if(s.status){const t=await(await api('/api/setup/log?offset=0')).json();$('term').textContent=t.text;offset=t.offset;if(s.running||!dismissed())showRun()}
+ const s=await(await api('/api/setup/status')).json();lastStarted=s.started||'';
+ if(s.status){resetTerm();const t=await(await api('/api/setup/log?offset=0')).json();feed(t.text);offset=t.offset;if(s.running||!dismissed())showRun()}
  poll()}
 
 /* ---------- Updates ---------- */
-async function refreshUpd(){const s=await(await api('/api/status')).json();
- $('play').textContent=s.playing?'⚠ An audio stream is running — updates are refused.':'No audio stream detected.';
+async function refreshUpd(){
+ if(!$('list').childElementCount){const c=el('div','card comp');const sp=el('div','spin');sp.style.cssText='width:20px;height:20px;border-width:2px;margin:0';
+  c.append(sp,el('span','muted','Checking for updates…'));$('list').append(c)}
+ const s=await(await api('/api/status')).json();
+ $('play').className='pill '+(s.playing?'bad':'ok');$('play').replaceChildren(el('span','dot'),document.createTextNode(s.playing?'Audio stream running — updates are refused':'No audio stream — safe to update'));
  const L=$('list');L.replaceChildren();
- for(const c of s.components){const d=el('div','card'),r=el('div','row'),l=el('div');
-  l.append(el('strong','',c.label));
-  l.append(el('div','m',c.present?`installed ${c.installed||'?'} · latest ${c.latest||'unknown (offline?)'}`:'not installed'));
-  r.append(l);
-  if(c.present){const b=el('button','',c.update_available?'Update':'Up to date');b.disabled=!c.update_available||s.job.running||s.playing;
-   l.append(c.update_available?el('span','up','update available'):el('span','ok','✓'));
+ for(const c of s.components){const d=el('div','card comp'),l=el('div');l.style.flex='1';
+  l.append(el('h3','',c.label));
+  l.append(el('div','meta',c.present?('installed '+(c.installed||'?')+'  ·  latest '+(c.latest||'unknown (offline?)')):'not installed'));
+  d.append(l);
+  const unk=c.present&&!c.installed,st=!c.present?['idle','Not installed']:unk?['idle','Version unknown']:c.update_available?['run','Update available']:['ok','Up to date'];
+  const pill=el('span','pill '+st[0]);pill.append(el('span','dot'),document.createTextNode(st[1]));d.append(pill);
+  if(c.present){const b=el('button','btn'+(c.update_available?' primary':''),'Update');b.disabled=!c.update_available||s.job.running||s.playing;
    b.onclick=async()=>{if(!confirm('Update '+c.label+'? The service is stopped and restarted.'))return;
-    const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};r.append(b)}
-  d.append(r);L.append(d)}
+    const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};d.append(b)}
+  L.append(d)}
  const j=await(await api('/api/job')).json();$('log').textContent=j.log||'—';
  if(s.job.running&&!$('upd').hidden)setTimeout(refreshUpd,2000)}
 
 $('go').onclick=async()=>{const r=await fetch('/login',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({token:$('tok').value})});
  if(r.ok)start();else $('err').textContent='Invalid token'};
+$('tok').onkeydown=e=>{if(e.key=='Enter')$('go').click()};
 async function start(){try{await api('/api/setup/status');$('login').hidden=true;$('app').hidden=false;initSetup()}catch(e){}}
 start();
 </script></body></html>"""
@@ -687,7 +897,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
         for k, v in extra:
             self.send_header(k, v)
         self.end_headers()
@@ -738,7 +948,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(401, {"error": "auth required"})
         if path == "/api/status":
             cfg = load_config()
-            comps = [component_status(n, cfg) for n in COMPONENTS]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(COMPONENTS)) as ex:
+                comps = list(ex.map(lambda n: component_status(n, cfg), COMPONENTS))
             return self._json(200, {
                 "components": comps, "playing": alsa_running(),
                 "job": {"running": JOB.running or SETUP.running, "component": JOB.component, "rc": JOB.rc}})
