@@ -526,7 +526,8 @@ function tab(n){$('setup').hidden=n!='setup';$('upd').hidden=n!='upd';
 $('t-setup').onclick=()=>tab('setup');$('t-upd').onclick=()=>tab('upd');
 
 /* ---------- Setup ---------- */
-let offset=0,catalog=[],pollT=null;
+let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='';
+const dismissed=()=>sessionStorage.getItem('aui_dismissed')===String(lastStarted);
 async function loadCatalog(){const c=await(await api('/api/catalog')).json();catalog=c.options;const f=$('form');f.replaceChildren();
  const by={};for(const o of catalog)(by[o.module]=by[o.module]||[]).push(o);
  for(const m of Object.keys(by)){const d=el('details'),s=el('summary','',m);d.append(s);
@@ -540,9 +541,9 @@ document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{$('form
 $('start').onclick=async()=>{$('serr').textContent='';const mode=document.querySelector('input[name=mode]:checked').value;
  if(!$('dry').checked&&!confirm('Start the real setup now? This changes the system and needs a reboot.'))return;
  const r=await post('/api/setup/start',{mode,dry_run:$('dry').checked,answers:mode=='guided'?collect():{}});
- if(!r.ok){$('serr').textContent=(await r.json()).error;return}offset=0;$('term').textContent='';showRun();poll()};
-function showRun(){$('setup-start').hidden=true;$('run').hidden=false}
-$('again').onclick=()=>{$('run').hidden=true;$('setup-start').hidden=false;$('again').hidden=true};
+ if(!r.ok){$('serr').textContent=(await r.json()).error;return}offset=0;$('term').textContent='';sessionStorage.removeItem('aui_dismissed');showRun();poll()};
+function showRun(){viewing=true;$('setup-start').hidden=true;$('run').hidden=false}
+$('again').onclick=()=>{viewing=false;sessionStorage.setItem('aui_dismissed',String(lastStarted));$('run').hidden=true;$('setup-start').hidden=false};
 const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';poll()});
 $('send').onclick=()=>send($('ans').value);$('enter').onclick=()=>send('');$('yes').onclick=()=>send('y');$('no').onclick=()=>send('n');
 $('ans').onkeydown=e=>{if(e.key=='Enter')send($('ans').value)};
@@ -552,14 +553,16 @@ async function poll(){clearTimeout(pollT);let again=true;
  try{const L=await(await api('/api/setup/log?offset='+offset)).json();const t=$('term'),near=t.scrollTop+t.clientHeight>=t.scrollHeight-40;
   if(L.text){t.textContent+=L.text;if(near)t.scrollTop=t.scrollHeight}offset=L.offset;
   const s=await(await api('/api/setup/status')).json();
-  if(s.status){showRun();$('st').textContent=(s.dry_run?'[preview] ':'')+(LABEL[s.status]||s.status);$('st').className=s.status=='failed'?'bad':s.status=='done'?'ok':'';}
-  $('wait').hidden=!L.waiting;$('again').hidden=s.running;again=s.running;
+  lastStarted=s.started||'';
+  if(s.status&&(viewing||s.running||!dismissed())){showRun();$('st').textContent=(s.dry_run?'[preview] ':'')+(LABEL[s.status]||s.status);$('st').className=s.status=='failed'?'bad':s.status=='done'?'ok':'';}
+  $('wait').hidden=!L.waiting;$('again').hidden=!!s.running;again=!!s.running;
   $('send').disabled=$('enter').disabled=$('yes').disabled=$('no').disabled=!s.running;$('stop').disabled=!s.running;
  }catch(e){if(e.message=='auth')return;$('st').textContent='Reconnecting… (the network may be restarting)'}
  pollT=setTimeout(poll,again?1000:4000)}
 async function initSetup(){await loadCatalog();
  const s=await(await api('/api/setup/status')).json();
- if(s.status){const t=await(await api('/api/setup/log?offset=0')).json();$('term').textContent=t.text;offset=t.offset;showRun()}
+ lastStarted=s.started||'';
+ if(s.status){const t=await(await api('/api/setup/log?offset=0')).json();$('term').textContent=t.text;offset=t.offset;if(s.running||!dismissed())showRun()}
  poll()}
 
 /* ---------- Updates ---------- */
