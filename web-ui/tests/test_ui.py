@@ -41,6 +41,15 @@ class Pure(unittest.TestCase):
             self.assertTrue(aui.alsa_running(t))
 
 
+class UnitFile(unittest.TestCase):
+    def test_no_sandboxing_that_breaks_the_wizard(self):
+        text = (Path(__file__).resolve().parents[1] / "audiophile-ui.service").read_text()
+        active = [l.strip().split("=")[0] for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+        for bad in ("NoNewPrivileges", "ProtectKernelModules", "PrivateTmp", "ProtectControlGroups",
+                    "ProtectSystem", "ProtectHome", "ReadOnlyPaths"):
+            self.assertNotIn(bad, active)
+
+
 class Catalog(unittest.TestCase):
     def test_real_catalog(self):
         text = (Path(__file__).resolve().parents[2] / "extras" / "answers-example.env").read_text()

@@ -7,9 +7,10 @@ After=network-online.target
 Type=simple
 ExecStart=/usr/bin/python3 -I /usr/local/lib/audiophile-ui/audiophile-ui.py
 Nice=10
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectKernelModules=yes
-ProtectControlGroups=yes
-# Idle exit is handled by the program itself (AUI_IDLE_EXIT, default 300 s);
-# the socket re-activates it on the next request.
+# Deliberately NO sandboxing directives (NoNewPrivileges, ProtectKernelModules,
+# PrivateTmp, ProtectControlGroups, ...): this service launches the setup wizard
+# and component rebuilds, whose children inherit them. NoNewPrivileges alone
+# breaks `sudo -u <user> -i ./install.sh` (module 10/11). Exposure is limited
+# instead by: socket activation, LAN-only peers, token auth, idle exit.
+# Idle exit is handled by the program itself (AUI_IDLE_EXIT, default 300 s) and
+# is suppressed while an update or a setup run is live.
