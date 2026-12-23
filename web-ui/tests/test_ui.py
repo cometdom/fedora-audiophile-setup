@@ -151,13 +151,14 @@ class Sdk(unittest.TestCase):
                 aui.NET_LIVE.write_text("9014\n")
                 self.assertEqual(aui.diretta_net_status(), {"configured": True, "mtu": 9014, "live": 9014, "reboot_needed": False})
                 aui.NET_LIVE.write_text("1500\n"); self.assertTrue(aui.diretta_net_status()["reboot_needed"])
-                for bad in (1400, "9014", True, None, 0, 9000):
+                for bad in (1399, 16129, 162128, "9014", True, None, 0, 9014.5):
                     with self.assertRaises(ValueError):
                         aui.net_steps(cfg, bad)
+                self.assertIn("UA_DIRETTA_MTU=9000", Path(aui.net_steps(cfg, 9000)[0][1][-1]).read_text())   # any value in range
                 argv = aui.net_steps(cfg, 16128)[0][1]
                 self.assertEqual(argv[2:6], ["--cli", "--only", "diretta-network", "--unattended"])
                 ans = Path(argv[-1]).read_text()
-                for want in ("UA_DIRETTA_NET=Y", "UA_DIRETTA_MTU=3", "UA_MTU_RECONFIGURE=Y"):
+                for want in ("UA_DIRETTA_NET=Y", "UA_DIRETTA_MTU=16128", "UA_MTU_RECONFIGURE=Y"):
                     self.assertIn(want, ans)
                 self.assertEqual(oct(Path(argv[-1]).stat().st_mode & 0o777), "0o600")
             finally:

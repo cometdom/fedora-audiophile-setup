@@ -413,14 +413,23 @@ ensure_diretta_mtu_link() {
         echo "  1) 1500   (standard)"
         echo "  2) 9014   (jumbo — recommended; RTL8156 and most jumbo-capable NICs)"
         echo "  3) 16128  (max — only if your Diretta target supports it)"
+        echo "  4) other  (any value from 1400 to 16128)"
         while [[ -z "$mtu" ]]; do
             choice="$(resolve_input DIRETTA_MTU "Choose [2]:")"
             case "${choice:-2}" in
                 1) mtu=1500 ;;
                 2) mtu=9014 ;;
                 3) mtu=16128 ;;
-                *) echo "Invalid choice." ;;
+                4) choice="$(resolve_input DIRETTA_MTU_VALUE "MTU value (1400-16128):")"
+                   if valid_diretta_mtu "$choice"; then mtu=$((10#$choice)); else echo "Invalid choice."; fi ;;
+                *) if valid_diretta_mtu "$choice"; then mtu=$((10#$choice)); else echo "Invalid choice."; fi ;;
             esac
+            # resolve_input runs in a subshell, so its anti-loop counter does not
+            # persist: an unattended answer that is rejected must abort here.
+            if [[ -z "$mtu" && "${UNATTENDED:-0}" -eq 1 ]]; then
+                log_error "Unattended: the Diretta MTU answer is invalid (use 1-3, or a value from 1400 to 16128)."
+                return 1
+            fi
         done
     fi
 
@@ -465,6 +474,11 @@ EOF
 # link, so it is the same for every Diretta application: it is chosen once
 # (module 09-diretta-network, or the first application that needs it) and the
 # others reuse it silently.
+
+# valid_diretta_mtu <value> — a plain integer from 1400 to 16128.
+valid_diretta_mtu() {
+    [[ "${1:-}" =~ ^[0-9]{4,5}$ ]] && (( 10#$1 >= 1400 && 10#$1 <= 16128 ))
+}
 
 # diretta_current_mtu — print the MTUBytes= of the Diretta .link, or nothing.
 diretta_current_mtu() {

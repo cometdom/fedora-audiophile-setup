@@ -47,6 +47,18 @@ class DirettaNetwork(unittest.TestCase):
         self.assertIn(f"MACAddress={MAC1}", txt); self.assertIn("Name=eth-diretta", txt)
         self.assertIn("TCPSegmentationOffload=false", txt)
 
+    def test_any_mtu_from_1400_to_16128(self):
+        for ua, want in (({"DIRETTA_MTU": "4", "DIRETTA_MTU_VALUE": "9000"}, "9000"), ({"DIRETTA_MTU": "1400"}, "1400"),
+                         ({"DIRETTA_MTU": "16128"}, "16128"), ({"DIRETTA_MTU": "4", "DIRETTA_MTU_VALUE": "08000"}, "8000")):
+            self.link.unlink(missing_ok=True)
+            r = self.module(ua); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertEqual(self.mtu(), want)
+
+    def test_out_of_range_mtu_is_refused(self):
+        for ua in ({"DIRETTA_MTU": "1399"}, {"DIRETTA_MTU": "16129"}, {"DIRETTA_MTU": "162128"},
+                   {"DIRETTA_MTU": "4", "DIRETTA_MTU_VALUE": "abc"}, {"DIRETTA_MTU": "4", "DIRETTA_MTU_VALUE": "99"}):
+            self.link.unlink(missing_ok=True)
+            r = self.module(ua); self.assertNotEqual(r.returncode, 0, ua); self.assertFalse(self.link.exists())   # aborts, never writes
+
     def test_default_is_jumbo_9014(self):
         self.assertEqual(self.module().returncode, 0); self.assertEqual(self.mtu(), "9014")
 
