@@ -104,6 +104,21 @@ class Sdk(unittest.TestCase):
             finally:
                 srv.shutdown(); aui.SDK_BASE, aui.pwd = old[0], old[1]; aui._tag_cache.clear(); aui._tag_cache.update(old[2])
 
+    def test_missing_zstd_is_reported_not_crashed(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t, "home"); home.mkdir()
+            (home / "DirettaHostSDK_0_1_2.tar.zst").write_bytes(b"x")
+            old = (aui.pwd, aui.shutil.which, aui.os.geteuid)
+            aui.pwd = types.SimpleNamespace(getpwnam=lambda u: types.SimpleNamespace(pw_dir=str(home), pw_uid=os.getuid(), pw_gid=os.getgid()))
+            aui.shutil.which = lambda n: None; aui.os.geteuid = lambda: 1000
+            try:
+                log = tempfile.TemporaryFile("w+")
+                steps = aui.sdk_steps({"USER_NAME": "u"}, {"name": "n", "filename": "DirettaHostSDK_0_1_2.tar.zst", "url": "http://x/"}, "c")
+                self.assertEqual(steps[1][1](log), 1)
+                log.seek(0); self.assertIn("zstd", log.read())
+            finally:
+                aui.pwd, aui.shutil.which, aui.os.geteuid = old
+
     @unittest.skipUnless(shutil.which("zstd"), "zstd not installed")
     def test_hostile_archive_refused(self):
         with tempfile.TemporaryDirectory() as t:

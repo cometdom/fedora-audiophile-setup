@@ -21,6 +21,7 @@ import http.server
 import ipaddress
 import concurrent.futures
 import fcntl
+import shutil
 import json
 import os
 import pwd
@@ -598,6 +599,16 @@ def sdk_steps(cfg: dict, entry: dict, client: str):
         return 0
 
     def extract(log):
+        # `tar` shells out to the zstd program for .tar.zst; a minimal Fedora may not have it.
+        if not shutil.which("zstd"):
+            if os.geteuid() != 0:
+                log.write("The 'zstd' program is missing (sudo dnf install zstd).\n")
+                return 1
+            log.write("Installing zstd (needed to unpack the SDK)…\n")
+            r = subprocess.run(["dnf", "-y", "install", "zstd"], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            if r.returncode != 0 or not shutil.which("zstd"):
+                log.write("Could not install zstd.\n")
+                return 1
         listing = subprocess.run(_as_user(user, ["tar", "-tf", str(target)]), capture_output=True, text=True)
         if listing.returncode != 0:
             log.write("Cannot read the archive: " + listing.stderr[-500:] + "\n")
