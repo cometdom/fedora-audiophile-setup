@@ -166,7 +166,7 @@ fi
 # Persist the Diretta NIC MTU via a universal systemd-udevd .link drop-in
 # (works under NetworkManager AND systemd-networkd — unlike the nmcli path
 # in DRUP install.sh, which is a no-op under networkd).
-ensure_diretta_mtu_link "$_drup_diretta_iface"
+ensure_diretta_mtu_link "$_drup_diretta_iface" keep
 
 # Ensure NetworkManager has a connection profile for the Diretta NIC. If it
 # doesn't, DRUP install.sh later fails to persist the MTU ("Could not find
@@ -252,6 +252,10 @@ if [[ "$_drup_run_install" -eq 1 ]]; then
 
     log_warn "About to run DRUP ./install.sh as user '${_drup_user}'."
     log_warn "It compiles FFmpeg from source — expect ~30 minutes. Answer its prompts."
+    _mtu_now=$(diretta_current_mtu || true)
+    if [[ -n "$_mtu_now" ]]; then
+        log_warn "The Diretta MTU is already set to ${_mtu_now} (shared by all Diretta applications). If the installer asks for a jumbo-frame MTU, enter the same value."
+    fi
     # Known upstream bug: install.sh's "Configure firewall to allow UPnP
     # traffic?" step calls firewall-cmd unconditionally and aborts on rc!=0
     # when firewalld is inactive. Warn the user up front so they answer N.

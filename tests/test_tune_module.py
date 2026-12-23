@@ -33,6 +33,9 @@ case "$url" in
   *) exit 22;;
 esac''')
         (self.d / "music").mkdir()
+        self.sysnet = self.d / "sysnet" / "enp1s0"; self.sysnet.mkdir(parents=True)     # fake NIC: the Diretta build sets up the network
+        for f, v in (("address", "aa:bb:cc:00:00:01"), ("type", "1"), ("operstate", "down")): (self.sysnet / f).write_text(v + "\n")
+        self.link = self.d / "net" / "10-diretta.link"
         (self.d / "fstab").write_text("UUID=abc / ext4 defaults 0 1\n")
         self.stub("smbclient", r"""echo "smbclient $*" >> "$STUB_LOG"
 if [ "$FAKE_SMB_FAIL" = 1 ]; then echo "session setup failed: NT_STATUS_LOGON_FAILURE"; exit 1; fi
@@ -57,12 +60,26 @@ exit 0""")
         env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.d), "STUB_LOG": str(self.log),
                "FAKE_API": api, "FAKE_SCRIPT": script, "FAKE_RC": rc, "UA_TUNE_INSTALL": "Y",
                "TUNE_STATE_FILE": str(self.d / "state" / "tune.env"),
+               "DIRETTA_LINK_FILE": str(self.link), "DIRETTA_SYS_NET": str(self.d / "sysnet"),
                "TUNE_FSTAB": str(self.d / "fstab"), "TUNE_SMB_CRED": str(self.d / "tune-smb.cred"), "TUNE_MNT_ROOT": str(self.d / "mnt")}
         env.update({f"UA_{k}": v for k, v in (ua or {}).items()}); env.update(extra_env or {})
         cmd = f'set -euo pipefail; SCRIPT_DIR={ROOT}; UNATTENDED=1; DRY_RUN={1 if dry else 0}; ' \
               f'source {ROOT}/lib/i18n.sh; i18n_init "${{TEST_LANG:-en}}"; source {ROOT}/lib/common.sh; LOG_FILE=/dev/null; source {ROOT}/modules/14-install-tune-server.sh'
         r = subprocess.run(["bash", "-c", cmd], env=env, capture_output=True, text=True, cwd=ROOT)
         return r, (self.log.read_text() if self.log.exists() else "")
+
+    def test_diretta_build_sets_the_shared_network_up(self):
+        r, _ = self.run_module({"DIRETTA_MTU": "3"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("MTUBytes=16128", self.link.read_text())               # no DRUP / slim2Diretta needed
+        self.link.write_text("[Match]\nMACAddress=aa:bb:cc:00:00:01\n[Link]\nMTUBytes=9014\n")
+        r, _ = self.run_module({"DIRETTA_MTU": "1"})                         # MTU chosen elsewhere is reused, not re-asked
+        self.assertIn("MTUBytes=9014", self.link.read_text()); self.assertNotIn("Reconfigure", r.stdout)
+
+    def test_standard_build_and_dry_run_leave_the_network_alone(self):
+        r, _ = self.run_module({"TUNE_DIRETTA": "N"}, api=API)
+        self.assertFalse(self.link.exists())
+        r, _ = self.run_module(dry=True); self.assertFalse(self.link.exists())
 
     def test_default_off(self):
         r, log = self.run_module({"TUNE_INSTALL": "N"})
