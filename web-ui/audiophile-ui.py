@@ -456,7 +456,7 @@ class SetupRun:
         return st
 
     # -- run ----------------------------------------------------------------
-    def start(self, cfg: dict, mode: str, answers: dict, dry_run: bool) -> None:
+    def start(self, cfg: dict, mode: str, answers: dict, dry_run: bool, lang: str = "") -> None:
         selfdir, user = cfg.get("SELF_DIR", ""), cfg.get("USER_NAME", "")
         if not selfdir or not Path(selfdir, "setup.sh").is_file():
             raise ValueError("setup.sh not found (SELF_DIR in components.env)")
@@ -483,6 +483,8 @@ class SetupRun:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 160, 0, 0))
             env = {**os.environ, "SUDO_USER": user, "TERM": "xterm", "LANG": "C.UTF-8",
                    "GIT_TERMINAL_PROMPT": "0"}
+            if lang in ("en", "fr"):
+                env["UA_LANG"] = lang      # the wizard's own questions follow the page's language
             self.proc = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave,
                                          start_new_session=True, env=env, cwd=selfdir, close_fds=True)
             os.close(slave)
@@ -827,7 +829,7 @@ def plan_steps(name: str, cfg: dict):
 # HTTP
 # --------------------------------------------------------------------------
 
-PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+PAGE = r"""<!doctype html><html lang="en" data-default-lang=""><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Audiophile Setup</title>
@@ -972,54 +974,55 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--raised)" stroke="var(--line2)"/><path d="M5 16h3l2-7 4 14 4-18 3 11h6" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
   <div>Audiophile Setup<small>Fedora · Diretta</small></div></div>
  <div class="sp"></div>
- <div class="seg" role="tablist"><button id="t-setup" aria-pressed="true">Setup</button><button id="t-upd" aria-pressed="false">Updates</button></div>
+ <div class="seg" role="tablist"><button id="t-setup" aria-pressed="true" data-t="tab.setup">Setup</button><button id="t-upd" aria-pressed="false" data-t="tab.upd">Updates</button></div>
+ <div class="seg" role="group" aria-label="Language"><button id="l-en" aria-pressed="true">EN</button><button id="l-fr" aria-pressed="false">FR</button></div>
  <div class="icons">
-  <button class="btn ibtn" id="reboot" title="Reboot this machine" aria-label="Reboot"><svg class="i"><use href="#i-reboot"/></svg></button>
-  <button class="btn ibtn danger" id="poweroff" title="Shut this machine down" aria-label="Shut down"><svg class="i"><use href="#i-power"/></svg></button>
+  <button class="btn ibtn" id="reboot" title="Reboot this machine" aria-label="Reboot" data-tt="reboot.t"><svg class="i"><use href="#i-reboot"/></svg></button>
+  <button class="btn ibtn danger" id="poweroff" title="Shut this machine down" aria-label="Shut down" data-tt="off.t"><svg class="i"><use href="#i-power"/></svg></button>
  </div>
 </div></header>
 
 <div class="wrap">
-<div id="login" class="card" hidden><h2 style="margin-top:0">Sign in</h2>
- <p class="muted">Enter the access token (<code>sudo cat /etc/audiophile-ui/token</code> on the host).</p>
- <div class="row"><input id="tok" type="password" autocomplete="current-password" style="flex:1"><button class="btn primary" id="go">Sign in</button></div><p id="err" class="small" style="color:var(--bad)"></p></div>
+<div id="login" class="card" hidden><h2 style="margin-top:0" data-t="login.h">Sign in</h2>
+ <p class="muted" data-t="login.p">Enter the access token (<code>sudo cat /etc/audiophile-ui/token</code> on the host).</p>
+ <div class="row"><input id="tok" type="password" autocomplete="current-password" style="flex:1"><button class="btn primary" id="go" data-t="login.h">Sign in</button></div><p id="err" class="small" style="color:var(--bad)"></p></div>
 
 <div id="app" hidden>
 <section id="setup">
   <div class="card" id="sdkcard" style="margin-top:20px">
    <div class="row" style="justify-content:space-between">
-    <div><b>Diretta Host SDK</b><div class="muted small">Needed to build DirettaRendererUPnP and slim2Diretta. Skip it if you will not use them.</div></div>
+    <div><b data-t="sdk.title">Diretta Host SDK</b><div class="muted small" data-t="sdk.sub">Needed to build DirettaRendererUPnP and slim2Diretta. Skip it if you will not use them.</div></div>
     <span id="sdk-pill" class="pill idle"><span class="dot"></span><span id="sdk-pilltxt">…</span></span></div>
    <div id="sdk-ask" hidden>
     <p class="small muted" id="sdk-info" style="margin:.7rem 0 .4rem"></p>
     <label class="sw" style="align-items:flex-start"><input type="checkbox" id="sdk-ok"><i style="margin-top:2px"></i>
-     <span class="small">I have read and accept the <a id="sdk-terms" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Diretta Host SDK Terms</a>. The SDK is a preview, not for redistribution, and commercial hardware needs a paid licence.</span></label>
+     <span class="small"><span data-t="sdk.l1">I have read and accept the </span><a id="sdk-terms" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent)"><span data-t="sdk.l2">Diretta Host SDK Terms</span></a><span data-t="sdk.l3">. The SDK is a preview, not for redistribution, and commercial hardware needs a paid licence.</span></span></label>
     <div class="row" style="margin-top:12px"><button class="btn" id="sdk-go" disabled>Download the SDK</button></div>
    </div>
-   <p id="sdk-offline" class="small muted" hidden style="margin:.7rem 0 0">Diretta's download list could not be reached. Check the network, or copy the SDK to your home folder yourself.</p>
+   <p id="sdk-offline" class="small muted" data-t="sdk.off" hidden style="margin:.7rem 0 0">Diretta's download list could not be reached. Check the network, or copy the SDK to your home folder yourself.</p>
    <div class="term" id="sdk-log" hidden style="min-height:3rem;max-height:9rem"></div>
-   <p id="sdk-note" class="small" hidden style="margin:.7rem 0 0;color:var(--accent)">New SDK installed. DirettaRendererUPnP and slim2Diretta only use it once rebuilt: open <b>Updates</b> and press <b>Rebuild</b> on each.</p>
+   <p id="sdk-note" class="small" data-t="sdk.note" hidden style="margin:.7rem 0 0;color:var(--accent)">New SDK installed. DirettaRendererUPnP and slim2Diretta only use it once rebuilt: open <b>Updates</b> and press <b>Rebuild</b> on each.</p>
   </div>
  <div id="setup-start">
   <div class="card hero">
-   <h1>Set this machine up for audio</h1>
-   <p>Installs a real-time kernel and tunes the system for the lowest jitter. You can follow everything from this page.</p>
+   <h1 data-t="hero.h">Set this machine up for audio</h1>
+   <p data-t="hero.p">Installs a real-time kernel and tunes the system for the lowest jitter. You can follow everything from this page.</p>
    <div class="facts">
-    <span class="fact"><svg class="i"><use href="#i-clock"/></svg>20–60 minutes</span>
-    <span class="fact"><svg class="i"><use href="#i-reboot"/></svg>at least one reboot</span>
-    <span class="fact"><svg class="i"><use href="#i-bolt"/></svg>this page comes back by itself</span>
+    <span class="fact"><svg class="i"><use href="#i-clock"/></svg><span data-t="f1">20–60 minutes</span></span>
+    <span class="fact"><svg class="i"><use href="#i-reboot"/></svg><span data-t="f2">at least one reboot</span></span>
+    <span class="fact"><svg class="i"><use href="#i-bolt"/></svg><span data-t="f3">this page comes back by itself</span></span>
    </div>
-   <div class="modes" role="radiogroup" aria-label="Setup mode">
-    <label class="mode"><input type="radio" name="mode" value="interactive" checked><b>Step by step <span class="tag">recommended</span></b><span>The wizard asks its questions here, one at a time. Nothing to prepare.</span></label>
-    <label class="mode"><input type="radio" name="mode" value="guided"><b>Advanced form</b><span>Choose every option up front, then run without questions.</span></label>
+   <div class="modes" role="radiogroup" aria-label="Setup mode" data-ta="mode.a">
+    <label class="mode"><input type="radio" name="mode" value="interactive" checked><b><span data-t="m1.t">Step by step</span> <span class="tag" data-t="m1.tag">recommended</span></b><span data-t="m1.d">The wizard asks its questions here, one at a time. Nothing to prepare.</span></label>
+    <label class="mode"><input type="radio" name="mode" value="guided"><b data-t="m2.t">Advanced form</b><span data-t="m2.d">Choose every option up front, then run without questions.</span></label>
    </div>
    <div id="form" hidden></div>
    <div class="row" style="justify-content:space-between;margin-top:8px">
-    <label class="sw"><input type="checkbox" id="dry"><i></i><span><b>Preview only</b> <span class="muted small">— show what would change, change nothing</span></span></label>
-    <button class="btn primary lg" id="start"><svg class="i"><use href="#i-play"/></svg>Start setup</button>
+    <label class="sw"><input type="checkbox" id="dry"><i></i><span><b data-t="dry.t">Preview only</b> <span class="muted small" data-t="dry.d">— show what would change, change nothing</span></span></label>
+    <button class="btn primary lg" id="start"><svg class="i"><use href="#i-play"/></svg><span data-t="start">Start setup</span></button>
    </div>
    <p id="serr" class="small" style="color:var(--bad);margin:10px 0 0"></p>
-   <p class="note"><svg class="i"><use href="#i-net"/></svg><span>The network may drop for a few seconds while the setup runs; this page reconnects on its own.</span></p>
+   <p class="note"><svg class="i"><use href="#i-net"/></svg><span data-t="net.note">The network may drop for a few seconds while the setup runs; this page reconnects on its own.</span></p>
   </div>
  </div>
 
@@ -1027,33 +1030,33 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
   <div class="card">
    <div class="status"><span id="pill" class="pill idle"><span class="dot"></span><span id="pilltxt">—</span></span>
     <span id="cur" class="muted small"></span><span class="sp"></span>
-    <button class="btn sm danger" id="stop">Stop</button><button class="btn sm" id="again3" hidden>Back to start</button></div>
+    <button class="btn sm danger" id="stop" data-t="stop">Stop</button><button class="btn sm" id="again3" data-t="back" hidden>Back to start</button></div>
    <div class="prog" id="progw" hidden><div id="prog"></div></div>
    <div class="pcap" id="pcap" hidden><span id="pc1"></span><span id="pc2"></span></div>
    <div class="term" id="term" tabindex="0" aria-live="polite"></div>
    <div class="ask" id="ask" hidden>
     <div class="q" id="askq"></div>
-    <div class="row"><span id="yn" class="row" hidden><button class="btn primary" id="yes">Yes</button><button class="btn" id="no">No</button></span>
-     <input type="text" id="ans" placeholder="Type your answer…" autocomplete="off" aria-label="Your answer">
-     <button class="btn" id="send">Send</button><button class="btn ghost" id="enter" title="Accept the default (just press Enter)">Enter</button></div>
+    <div class="row"><span id="yn" class="row" hidden><button class="btn primary" id="yes" data-t="yes">Yes</button><button class="btn" id="no" data-t="no">No</button></span>
+     <input type="text" id="ans" placeholder="Type your answer…" data-tp="ans.ph" autocomplete="off" aria-label="Your answer" data-ta="ans.a">
+     <button class="btn" id="send" data-t="send">Send</button><button class="btn ghost" id="enter" title="Accept the default (just press Enter)" data-tt="enter.t" data-t="enter">Enter</button></div>
    </div>
-   <div class="banner ok" id="bok" hidden><svg class="i"><use href="#i-check"/></svg><div><h3 id="bokt">Setup finished</h3><p id="bokp"></p>
-     <div class="row"><button class="btn primary" id="b-reboot">Reboot now</button><button class="btn" id="offnow" hidden>Switch this web page off</button></div>
-     <label class="sw" id="keeprow" hidden style="align-items:flex-start;margin-top:10px"><input type="checkbox" id="keep"><i style="margin-top:2px"></i><span><b>Keep this page available</b> <span class="muted small">— after the reboot too, protected by an access code (handy for updates later)</span></span></label>
-     <p id="keptbox" hidden>Done. Your access code is <code id="keptcode"></code> — write it down. You will be asked for it next time; you can also read it on the PC with <code>sudo cat /etc/audiophile-ui/token</code>.</p></div></div>
-   <div class="banner bad" id="bsdk" hidden><svg class="i"><use href="#i-info"/></svg><div><h3>The Diretta Host SDK is missing</h3><p>Use the <b>Diretta Host SDK</b> card at the top of this page to download it, then start the setup again — finished steps are skipped.</p></div></div>
-   <div class="banner bad" id="bbad" hidden><svg class="i"><use href="#i-alert"/></svg><div><h3>The setup stopped with an error</h3><p>Nothing is lost: fix the cause below (or send the log to support), then start again — finished steps are skipped.</p>
-     <div class="row"><button class="btn" id="copy"><svg class="i"><use href="#i-copy"/></svg>Copy the log</button></div></div></div>
+   <div class="banner ok" id="bok" hidden><svg class="i"><use href="#i-check"/></svg><div><h3 id="bokt" data-t="ok.h">Setup finished</h3><p id="bokp"></p>
+     <div class="row"><button class="btn primary" id="b-reboot" data-t="rebootnow">Reboot now</button><button class="btn" id="offnow" data-t="offnow" hidden>Switch this web page off</button></div>
+     <label class="sw" id="keeprow" hidden style="align-items:flex-start;margin-top:10px"><input type="checkbox" id="keep"><i style="margin-top:2px"></i><span><b data-t="keep.t">Keep this page available</b> <span class="muted small" data-t="keep.d">— after the reboot too, protected by an access code (handy for updates later)</span></span></label>
+     <p id="keptbox" hidden><span data-t="kept1">Done. Your access code is </span><code id="keptcode"></code><span data-t="kept2"> — write it down. You will be asked for it next time; you can also read it on the PC with <code>sudo cat /etc/audiophile-ui/token</code>.</span></p></div></div>
+   <div class="banner bad" id="bsdk" hidden><svg class="i"><use href="#i-info"/></svg><div><h3 data-t="nosdk.h">The Diretta Host SDK is missing</h3><p data-t="nosdk.p">Use the <b>Diretta Host SDK</b> card at the top of this page to download it, then start the setup again — finished steps are skipped.</p></div></div>
+   <div class="banner bad" id="bbad" hidden><svg class="i"><use href="#i-alert"/></svg><div><h3 data-t="bad.h">The setup stopped with an error</h3><p data-t="bad.p">Nothing is lost: fix the cause below (or send the log to support), then start again — finished steps are skipped.</p>
+     <div class="row"><button class="btn" id="copy"><svg class="i"><use href="#i-copy"/></svg><span data-t="copy">Copy the log</span></button></div></div></div>
   </div>
  </div>
 </section>
 
 <section id="upd" hidden>
- <h2 class="sec">Installed software</h2>
+ <h2 class="sec" data-t="upd.h1">Installed software</h2>
  <div id="play" class="pill idle" style="margin:4px 2px"></div>
  <div id="list"></div>
- <p class="note"><svg class="i"><use href="#i-info"/></svg><span>System packages (<code>dnf update</code>) are intentionally not offered here: they can pull a non-RT kernel.</span></p>
- <h2 class="sec">Update log</h2>
+ <p class="note"><svg class="i"><use href="#i-info"/></svg><span data-t="upd.note">System packages (<code>dnf update</code>) are intentionally not offered here: they can pull a non-RT kernel.</span></p>
+ <h2 class="sec" data-t="upd.h2">Update log</h2>
  <div class="term" id="log">—</div>
 </section>
 </div>
@@ -1061,6 +1064,65 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
 <div id="pw" hidden><div class="box"><div class="spin" id="spin"></div><h2 id="pwt"></h2><p id="pwp"></p></div></div>
 
 <script>
+const FR={
+ 'tab.setup':'Installation','tab.upd':'Mises à jour','reboot.t':'Redémarrer cette machine','off.t':'Éteindre cette machine',
+ 'login.h':'Connexion','login.p':'Saisissez le code d’accès (<code>sudo cat /etc/audiophile-ui/token</code> sur la machine).',
+ 'sdk.title':'SDK Diretta Host','sdk.sub':'Nécessaire pour compiler DirettaRendererUPnP et slim2Diretta. Ignorez-le si vous ne les utilisez pas.',
+ 'sdk.l1':'J’ai lu et j’accepte les ','sdk.l2':'conditions du SDK Diretta Host','sdk.l3':'. Le SDK est une préversion, non redistribuable, et le matériel commercial exige une licence payante.',
+ 'sdk.off':'La liste de téléchargement de Diretta est injoignable. Vérifiez le réseau, ou copiez vous-même le SDK dans votre dossier personnel.',
+ 'sdk.note':'Nouveau SDK installé. DirettaRendererUPnP et slim2Diretta ne l’utilisent qu’après recompilation : ouvrez <b>Mises à jour</b> et appuyez sur <b>Recompiler</b> pour chacun.',
+ 'hero.h':'Préparer cette machine pour l’audio','hero.p':'Installe un noyau temps réel et règle le système pour une gigue minimale. Vous pouvez tout suivre depuis cette page.',
+ 'f1':'20 à 60 minutes','f2':'au moins un redémarrage','f3':'cette page revient toute seule',
+ 'mode.a':'Mode d’installation','m1.t':'Pas à pas','m1.tag':'recommandé','m1.d':'L’assistant pose ses questions ici, une à la fois. Rien à préparer.',
+ 'm2.t':'Formulaire avancé','m2.d':'Choisissez toutes les options d’avance, puis lancez sans questions.',
+ 'dry.t':'Simulation seulement','dry.d':'— montre ce qui changerait, ne change rien','start':'Lancer l’installation',
+ 'net.note':'Le réseau peut se couper quelques secondes pendant l’installation ; cette page se reconnecte toute seule.',
+ 'stop':'Arrêter','back':'Retour au début','yes':'Oui','no':'Non','ans.ph':'Tapez votre réponse…','ans.a':'Votre réponse','send':'Envoyer','enter':'Entrée','enter.t':'Accepter la valeur par défaut (simplement Entrée)',
+ 'ok.h':'Installation terminée','rebootnow':'Redémarrer maintenant','offnow':'Désactiver cette page web',
+ 'keep.t':'Garder cette page disponible','keep.d':'— aussi après le redémarrage, protégée par un code d’accès (pratique pour les mises à jour)',
+ 'kept1':'C’est fait. Votre code d’accès est ','kept2':' — notez-le. Il vous sera demandé la prochaine fois ; vous pouvez aussi le lire sur le PC avec <code>sudo cat /etc/audiophile-ui/token</code>.',
+ 'nosdk.h':'Le SDK Diretta Host est absent','nosdk.p':'Utilisez la carte <b>SDK Diretta Host</b> en haut de cette page pour le télécharger, puis relancez l’installation — les étapes terminées sont ignorées.',
+ 'bad.h':'L’installation s’est arrêtée sur une erreur','bad.p':'Rien n’est perdu : corrigez la cause ci-dessous (ou envoyez le journal au support), puis relancez — les étapes terminées sont ignorées.',
+ 'copy':'Copier le journal','upd.h1':'Logiciels installés','upd.note':'Les paquets système (<code>dnf update</code>) ne sont volontairement pas proposés ici : ils peuvent installer un noyau non temps réel.','upd.h2':'Journal des mises à jour',
+ /* JS-generated texts: keyed by their English text */
+ 'Real-time kernel':'Noyau temps réel','CPU isolation':'Isolation des cœurs','Network':'Réseau','Fewer disk writes':'Moins d’écritures disque','Services':'Services',
+ 'CPU power states':'États d’énergie du CPU','RAM mode':'Mode RAM','Web interface':'Interface web','Finish':'Fin',
+ 'Audio is playing. {0} anyway?':'Un flux audio est en cours. {0} quand même ?','Reboot':'Redémarrer','Shut down':'Éteindre','refused':'refusé',
+ 'Shutting down':'Extinction','You can close this tab. Switch the machine back on with its power button.':'Vous pouvez fermer cet onglet. Rallumez la machine avec son bouton d’alimentation.',
+ 'Rebooting…':'Redémarrage…','This page reconnects by itself. If the setup was already finished, the web page stays switched off after the reboot — that is expected (to reopen it later: sudo ./setup.sh --web).':'Cette page se reconnecte toute seule. Si l’installation était déjà terminée, la page web reste désactivée après le redémarrage — c’est normal (pour la rouvrir : sudo ./setup.sh --web).',
+ 'Reboot the machine now?':'Redémarrer la machine maintenant ?','Shut the machine down now? You will need to press its power button to start it again.':'Éteindre la machine maintenant ? Il faudra appuyer sur son bouton d’alimentation pour la rallumer.',
+ 'Start the real setup now? This changes the system and needs a reboot.':'Lancer la vraie installation maintenant ? Elle modifie le système et nécessite un redémarrage.',
+ 'Not installed':'Non installé','Update available':'Mise à jour disponible','Up to date · {0}':'À jour · {0}','Update the SDK':'Mettre à jour le SDK','Download the SDK':'Télécharger le SDK',
+ 'Installed: {0}. Newer: {1} — preview channel ({2}), may be unstable.':'Installé : {0}. Plus récent : {1} — canal préversion ({2}), peut être instable.',
+ 'Available: {0} — preview channel ({1}), may be unstable.':'Disponible : {0} — canal préversion ({1}), peut être instable.',
+ 'Not while the setup is running':'Pas pendant l’installation','Step {0} of {1}':'Étape {0} sur {1}',
+ 'Interrupt the setup? You can start it again later; finished steps are skipped safely.':'Interrompre l’installation ? Vous pourrez la relancer plus tard ; les étapes terminées sont ignorées sans risque.',
+ 'failed':'échec','Could not keep the page: {0}':'Impossible de garder la page : {0}',
+ 'Switch the web interface off now? Re-enable it later with: sudo ./setup.sh --web':'Désactiver l’interface web maintenant ? Pour la réactiver plus tard : sudo ./setup.sh --web',
+ 'Web interface switched off':'Interface web désactivée','You can close this tab.':'Vous pouvez fermer cet onglet.','Copied ✓':'Copié ✓',
+ 'Running':'En cours','Finished':'Terminé','Failed':'Échec','Interrupted':'Interrompu','Preview · ':'Simulation · ',
+ '(reboot or restart) — start again; finished steps are skipped':'(redémarrage) — relancez ; les étapes terminées sont ignorées',
+ 'This was a preview: nothing was changed.':'C’était une simulation : rien n’a été modifié.','Reboot to start on the real-time kernel.':'Redémarrez pour utiliser le noyau temps réel.','Reconnecting…':'Reconnexion…',
+ 'Checking for updates…':'Recherche de mises à jour…','Audio stream running — updates are refused':'Flux audio en cours — les mises à jour sont refusées','No audio stream — safe to update':'Aucun flux audio — mise à jour possible',
+ 'installed {0}  ·  latest {1}':'installé {0}  ·  dernière {1}','not installed':'non installé','unknown (offline?)':'inconnue (hors ligne ?)','Version unknown':'Version inconnue','Up to date':'À jour',
+ 'Update':'Mettre à jour','Update {0}? The service is restarted.':'Mettre à jour {0} ? Le service est redémarré.','Update {0}? The service is restarted (playback through Tune stops for a moment).':'Mettre à jour {0} ? Le service est redémarré (la lecture via Tune s’interrompt un instant).',
+ 'Rebuild':'Recompiler','Rebuild with {0}':'Recompiler avec {0}','Rebuild {0} with the Diretta SDK {1}? It takes several minutes; the service is stopped and restarted.':'Recompiler {0} avec le SDK Diretta {1} ? Cela prend plusieurs minutes ; le service est arrêté puis redémarré.',
+ 'Invalid token':'Code d’accès invalide','Tune Server':'Tune Server','Tune Server (Diretta build)':'Tune Server (version Diretta)','Not installed.':'Non installé.',
+ 'a setup run is in progress':'une installation est en cours','another update is already running':'une autre mise à jour est déjà en cours','an audio stream is running — refusing to update':'un flux audio est en cours — mise à jour refusée',
+ 'You must accept the Diretta Host SDK Terms first.':'Vous devez d’abord accepter les conditions du SDK Diretta Host.','Could not read Diretta\'s download list (offline?).':'Impossible de lire la liste de téléchargement de Diretta (hors ligne ?).',
+ 'another job is already running':'une autre tâche est déjà en cours','only in setup mode':'uniquement en mode installation','LAN only':'réseau local uniquement',
+ 'a setup or update is running — wait for it to finish (or stop it) first':'une installation ou mise à jour est en cours — attendez la fin (ou arrêtez-la) d’abord','auth required':'authentification requise','Preview':'Simulation'
+};
+/* ---------- i18n: ids (data-t) and English texts are keys of FR; English is the fallback ---------- */
+let LANG=localStorage.getItem('aui_lang')||document.documentElement.dataset.defaultLang||((navigator.language||'').toLowerCase().startsWith('fr')?'fr':'en');
+const EN={};
+function t(s,...a){let r=(LANG=='fr'&&FR[s])||s;a.forEach((v,i)=>{r=r.split('{'+i+'}').join(v)});return r}
+function applyLang(){document.documentElement.lang=LANG;
+ for(const e of document.querySelectorAll('[data-t]')){const k=e.dataset.t;if(!(k in EN))EN[k]=e.innerHTML;e.innerHTML=LANG=='fr'&&FR[k]?FR[k]:EN[k]}
+ for(const [a,attr] of [['tt','title'],['ta','aria-label'],['tp','placeholder']])for(const e of document.querySelectorAll('[data-'+a+']')){
+  const k=e.dataset[a],ek='@'+a+k;if(!(ek in EN))EN[ek]=e.getAttribute(attr);e.setAttribute(attr,LANG=='fr'&&FR[k]?FR[k]:EN[ek])}
+ $('l-en').setAttribute('aria-pressed',LANG=='en');$('l-fr').setAttribute('aria-pressed',LANG=='fr')}
+function setLang(l){LANG=l;localStorage.setItem('aui_lang',l);applyLang();if(typeof rerender=='function')rerender()}
 const H={'X-AUI':'1'},$=id=>document.getElementById(id);
 async function api(p,o={}){const r=await fetch(p,{...o,headers:{...H,'Content-Type':'application/json',...(o.headers||{})}});
  if(r.status==401){$('login').hidden=false;$('app').hidden=true;throw new Error('auth')}return r}
@@ -1076,14 +1138,14 @@ $('t-setup').onclick=()=>tab('setup');$('t-upd').onclick=()=>tab('upd');
 function overlay(title,text,spin){$('pw').hidden=false;$('pwt').textContent=title;$('pwp').textContent=text;$('spin').hidden=!spin}
 async function power(action,force){
  const r=await post('/api/power',{action,force:!!force});const j=await r.json().catch(()=>({}));
- if(r.status==409&&j.playing){if(confirm('Audio is playing. '+(action=='reboot'?'Reboot':'Shut down')+' anyway?'))return power(action,true);return}
- if(!r.ok){alert(j.error||'refused');return}
+ if(r.status==409&&j.playing){if(confirm(t('Audio is playing. {0} anyway?',t(action=='reboot'?'Reboot':'Shut down'))))return power(action,true);return}
+ if(!r.ok){alert(t(j.error||'refused'));return}
  clearTimeout(pollT);
- if(action=='poweroff'){overlay('Shutting down','You can close this tab. Switch the machine back on with its power button.',false);return}
- overlay('Rebooting…','This page reconnects by itself. If the setup was already finished, the web page stays switched off after the reboot — that is expected (to reopen it later: sudo ./setup.sh --web).',true);
- let down=false;const t=setInterval(async()=>{try{const x=await fetch('/',{cache:'no-store'});if(x.ok&&down){clearInterval(t);location.reload()}}catch(e){down=true}},3000)}
-$('reboot').onclick=()=>{if(confirm('Reboot the machine now?'))power('reboot')};
-$('poweroff').onclick=()=>{if(confirm('Shut the machine down now? You will need to press its power button to start it again.'))power('poweroff')};
+ if(action=='poweroff'){overlay(t('Shutting down'),t('You can close this tab. Switch the machine back on with its power button.'),false);return}
+ overlay(t('Rebooting…'),t('This page reconnects by itself. If the setup was already finished, the web page stays switched off after the reboot — that is expected (to reopen it later: sudo ./setup.sh --web).'),true);
+ let down=false;const iv=setInterval(async()=>{try{const x=await fetch('/',{cache:'no-store'});if(x.ok&&down){clearInterval(iv);location.reload()}}catch(e){down=true}},3000)}
+$('reboot').onclick=()=>{if(confirm(t('Reboot the machine now?')))power('reboot')};
+$('poweroff').onclick=()=>{if(confirm(t('Shut the machine down now? You will need to press its power button to start it again.')))power('poweroff')};
 $('b-reboot').onclick=$('reboot').onclick;
 
 /* ---------- Setup: form ---------- */
@@ -1094,10 +1156,10 @@ let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='',sdkBusy=false;
 const dismissed=()=>sessionStorage.getItem('aui_dismissed')===String(lastStarted);
 async function loadCatalog(){const c=await(await api('/api/catalog')).json();catalog=c.options;const f=$('form');f.replaceChildren();
  const by={};for(const o of catalog)(by[o.module]=by[o.module]||[]).push(o);
- for(const m of Object.keys(by).sort()){const d=el('details','mod'),s=el('summary','',NAMES[m]||m);s.append(el('small','',m));d.append(s);
+ for(const m of Object.keys(by).sort()){const d=el('details','mod'),s=el('summary','',t(NAMES[m]||m));s.append(el('small','',m));d.append(s);
   const box=el('div','opts');
   for(const o of by[m]){const r=el('div','opt'),dd=el('div','d'),inp=document.createElement('input');inp.dataset.key=o.key;inp.dataset.def=o.default;
-   dd.append(document.createTextNode(o.desc||o.key),el('small','',o.key));
+   dd.append(document.createTextNode(o.desc?t(o.desc):o.key),el('small','',o.key));
    if(o.type=='bool'){inp.type='checkbox';inp.checked=o.default=='Y';const w=el('label','sw');w.append(inp,document.createElement('i'));r.append(dd,w)}
    else{inp.type='text';inp.value=o.default;r.append(dd,inp)}
    box.append(r)}
@@ -1106,23 +1168,23 @@ function collect(){const a={};for(const i of $('form').querySelectorAll('[data-k
  const v=i.type=='checkbox'?(i.checked?'Y':'N'):i.value;if(v!==i.dataset.def)a[i.dataset.key]=v}return a}
 document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{$('form').hidden=document.querySelector('input[name=mode]:checked').value!='guided'});
 $('start').onclick=async()=>{$('serr').textContent='';const mode=document.querySelector('input[name=mode]:checked').value;
- if(!$('dry').checked&&!confirm('Start the real setup now? This changes the system and needs a reboot.'))return;
- const r=await post('/api/setup/start',{mode,dry_run:$('dry').checked,answers:mode=='guided'?collect():{}});
- if(!r.ok){$('serr').textContent=(await r.json()).error;return}
+ if(!$('dry').checked&&!confirm(t('Start the real setup now? This changes the system and needs a reboot.')))return;
+ const r=await post('/api/setup/start',{mode,dry_run:$('dry').checked,answers:mode=='guided'?collect():{},lang:LANG});
+ if(!r.ok){$('serr').textContent=t((await r.json()).error);return}
  resetTerm();sessionStorage.removeItem('aui_dismissed');showRun();poll()};
 
 /* ---------- Diretta SDK ---------- */
 async function loadSdk(){let s;try{s=await(await api('/api/sdk')).json()}catch(e){return}
  const inst=s.installed||[],av=s.available,upd=!!s.update_available;
  $('sdk-pill').className='pill '+(!inst.length?'idle':upd?'run':'ok');
- $('sdk-pilltxt').textContent=!inst.length?'Not installed':upd?'Update available':'Up to date · '+s.latest;
+ $('sdk-pilltxt').textContent=!inst.length?t('Not installed'):upd?t('Update available'):t('Up to date · {0}',s.latest);
  $('sdk-terms').href=s.terms_url;$('sdk-ask').hidden=!av||(inst.length>0&&!upd);$('sdk-offline').hidden=!!av||inst.length>0;
- $('sdk-go').textContent=inst.length?'Update the SDK':'Download the SDK';
- if(av)$('sdk-info').textContent=inst.length?('Installed: '+s.latest+'. Newer: '+av.name+' — preview channel ('+s.source+'), may be unstable.'):('Available: '+av.name+' — preview channel ('+s.source+'), may be unstable.');
+ $('sdk-go').textContent=inst.length?t('Update the SDK'):t('Download the SDK');
+ if(av)$('sdk-info').textContent=inst.length?t('Installed: {0}. Newer: {1} — preview channel ({2}), may be unstable.',s.latest,av.name,s.source):t('Available: {0} — preview channel ({1}), may be unstable.',av.name,s.source);
  syncSdk()}
-function syncSdk(){$('sdk-go').disabled=!$('sdk-ok').checked||sdkBusy;$('sdk-go').title=sdkBusy?'Not while the setup is running':''}
+function syncSdk(){$('sdk-go').disabled=!$('sdk-ok').checked||sdkBusy;$('sdk-go').title=sdkBusy?t('Not while the setup is running'):''}
 $('sdk-ok').onchange=syncSdk;
-$('sdk-go').onclick=async()=>{const r=await post('/api/sdk/download',{accept:$('sdk-ok').checked});if(!r.ok){alert((await r.json()).error);return}
+$('sdk-go').onclick=async()=>{const r=await post('/api/sdk/download',{accept:$('sdk-ok').checked});if(!r.ok){alert(t((await r.json()).error));return}
  $('sdk-go').disabled=true;pollSdk()};
 async function pollSdk(){const j=await(await api('/api/job')).json();$('sdk-log').hidden=false;$('sdk-log').textContent=(j.log||'').slice(-1500);
  if(j.running)setTimeout(pollSdk,1500);else{$('sdk-ok').checked=false;$('sdk-note').hidden=!/Extracted/.test(j.log||'');loadSdk()}}
@@ -1142,36 +1204,36 @@ function feed(text){if(!text)return;const t=$('term');const near=t.scrollTop+t.c
  if(partial){const p=el('span','part',partial);t.append(p)}
  progress();if(near)t.scrollTop=t.scrollHeight}
 function progress(){const has=total>0&&cur>0;$('progw').hidden=$('pcap').hidden=!has;if(!has)return;
- $('prog').style.width=Math.min(100,Math.round(cur/total*100))+'%';$('pc1').textContent='Step '+Math.min(cur,total)+' of '+total;$('pc2').textContent=(NAMES[curName]||curName)||''}
+ $('prog').style.width=Math.min(100,Math.round(cur/total*100))+'%';$('pc1').textContent=t('Step {0} of {1}',Math.min(cur,total),total);$('pc2').textContent=t(NAMES[curName]||curName)||''}
 function showRun(){viewing=true;$('setup-start').hidden=true;$('run').hidden=false}
 function back(){viewing=false;sessionStorage.setItem('aui_dismissed',String(lastStarted));$('run').hidden=true;$('setup-start').hidden=false}
 $('again3').onclick=back;
 const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';$('ans').type='text';poll()});
 $('send').onclick=()=>send($('ans').value);$('enter').onclick=()=>send('');$('yes').onclick=()=>send('y');$('no').onclick=()=>send('n');
 $('ans').onkeydown=e=>{if(e.key=='Enter')send($('ans').value)};
-$('stop').onclick=()=>{if(confirm('Interrupt the setup? You can start it again later; finished steps are skipped safely.'))post('/api/setup/interrupt')};
+$('stop').onclick=()=>{if(confirm(t('Interrupt the setup? You can start it again later; finished steps are skipped safely.')))post('/api/setup/interrupt')};
 let keptCode='';
 $('keep').onchange=async()=>{const c=$('keep');if(!c.checked)return;c.disabled=true;
- try{const r=await post('/api/keep');const j=await r.json();if(!r.ok)throw new Error(j.error||'failed');keptCode=j.token;$('keptcode').textContent=keptCode;$('keptbox').hidden=false;$('keeprow').hidden=true;$('offnow').hidden=true}
- catch(e){c.checked=false;c.disabled=false;alert('Could not keep the page: '+e.message)}};
-$('offnow').onclick=async()=>{if(!confirm('Switch the web interface off now? Re-enable it later with: sudo ./setup.sh --web'))return;await post('/api/shutdown');overlay('Web interface switched off','You can close this tab.',false)};
-$('copy').onclick=async()=>{const txt=$('term').innerText;try{await navigator.clipboard.writeText(txt)}catch(e){const a=document.createElement('textarea');a.value=txt;document.body.append(a);a.select();document.execCommand('copy');a.remove()}$('copy').lastChild.textContent='Copied ✓'};
+ try{const r=await post('/api/keep');const j=await r.json();if(!r.ok)throw new Error(t(j.error||'failed'));keptCode=j.token;$('keptcode').textContent=keptCode;$('keptbox').hidden=false;$('keeprow').hidden=true;$('offnow').hidden=true}
+ catch(e){c.checked=false;c.disabled=false;alert(t('Could not keep the page: {0}',e.message))}};
+$('offnow').onclick=async()=>{if(!confirm(t('Switch the web interface off now? Re-enable it later with: sudo ./setup.sh --web')))return;await post('/api/shutdown');overlay(t('Web interface switched off'),t('You can close this tab.'),false)};
+$('copy').onclick=async()=>{const txt=$('term').innerText;try{await navigator.clipboard.writeText(txt)}catch(e){const a=document.createElement('textarea');a.value=txt;document.body.append(a);a.select();document.execCommand('copy');a.remove()}$('copy').lastChild.textContent=t('Copied ✓')};
 const LABEL={running:['run','Running'],done:['ok','Finished'],failed:['bad','Failed'],interrupted:['idle','Interrupted']};
 async function poll(){clearTimeout(pollT);let again=true;
  try{const L=await(await api('/api/setup/log?offset='+offset)).json();feed(L.text);offset=L.offset;
   const s=await(await api('/api/setup/status')).json();lastStarted=s.started||'';
-  if(s.status&&(viewing||s.running||!dismissed())){showRun();const [c,t]=LABEL[s.status]||['idle',s.status];
-   $('pill').className='pill '+c;$('pilltxt').textContent=(s.dry_run?'Preview · ':'')+t;
-   $('cur').textContent=s.status=='interrupted'?'(reboot or restart) — start again; finished steps are skipped':'';
+  if(s.status&&(viewing||s.running||!dismissed())){showRun();const [c,lb]=LABEL[s.status]||['idle',s.status];
+   $('pill').className='pill '+c;$('pilltxt').textContent=(s.dry_run?t('Preview · '):'')+t(lb);
+   $('cur').textContent=s.status=='interrupted'?t('(reboot or restart) — start again; finished steps are skipped'):'';
    sdkBusy=!!s.running;syncSdk();const ended=!s.running;$('stop').hidden=ended;$('again3').hidden=!ended;
-   const yn=/\[(Y\/n|y\/N)\]\s*$/.test(partial);
+   const yn=/\[(Y\/n|y\/N|O\/n|o\/N)\]\s*$/.test(partial);
    const asking=s.running&&partial&&(L.waiting||yn);
    $('ask').hidden=!asking;if(asking){$('askq').textContent=partial.trim();$('yn').hidden=!yn;$('ans').type=/password|mot de passe/i.test(partial)?'password':'text'}
    const noSdk=ended&&s.status=='failed'&&/Diretta SDK not found/.test($('term').textContent);$('bsdk').hidden=!noSdk;$('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed'&&!noSdk);
-   if(ended&&s.status=='done'){$('bokp').textContent=s.dry_run?'This was a preview: nothing was changed.':'Reboot to start on the real-time kernel.';
+   if(ended&&s.status=='done'){$('bokp').textContent=s.dry_run?t('This was a preview: nothing was changed.'):t('Reboot to start on the real-time kernel.');
     $('b-reboot').hidden=!!s.dry_run;$('offnow').hidden=!s.autooff;$('keeprow').hidden=!(s.setup_mode&&!s.dry_run&&!keptCode);$('keptbox').hidden=!keptCode}
    again=s.running}
- }catch(e){if(e.message=='auth')return;$('pilltxt').textContent='Reconnecting…';$('pill').className='pill idle'}
+ }catch(e){if(e.message=='auth')return;$('pilltxt').textContent=t('Reconnecting…');$('pill').className='pill idle'}
  pollT=setTimeout(poll,again?1000:4000)}
 async function initSetup(){await loadCatalog();loadSdk();
  const s=await(await api('/api/setup/status')).json();lastStarted=s.started||'';
@@ -1181,31 +1243,33 @@ async function initSetup(){await loadCatalog();loadSdk();
 /* ---------- Updates ---------- */
 async function refreshUpd(){
  if(!$('list').childElementCount){const c=el('div','card comp');const sp=el('div','spin');sp.style.cssText='width:20px;height:20px;border-width:2px;margin:0';
-  c.append(sp,el('span','muted','Checking for updates…'));$('list').append(c)}
+  c.append(sp,el('span','muted',t('Checking for updates…')));$('list').append(c)}
  const s=await(await api('/api/status')).json();
- $('play').className='pill '+(s.playing?'bad':'ok');$('play').replaceChildren(el('span','dot'),document.createTextNode(s.playing?'Audio stream running — updates are refused':'No audio stream — safe to update'));
+ $('play').className='pill '+(s.playing?'bad':'ok');$('play').replaceChildren(el('span','dot'),document.createTextNode(s.playing?t('Audio stream running — updates are refused'):t('No audio stream — safe to update')));
  const L=$('list');L.replaceChildren();
  for(const c of s.components){const d=el('div','card comp'),l=el('div');l.style.flex='1';
   l.append(el('h3','',c.label));
-  l.append(el('div','meta',c.present?('installed '+(c.installed||'?')+'  ·  latest '+(c.latest||'unknown (offline?)')):'not installed'));
+  l.append(el('div','meta',c.present?t('installed {0}  ·  latest {1}',c.installed||'?',c.latest||t('unknown (offline?)')):t('not installed')));
   d.append(l);
-  const unk=c.present&&!c.installed,st=!c.present?['idle','Not installed']:unk?['idle','Version unknown']:c.update_available?['run','Update available']:['ok','Up to date'];
+  const unk=c.present&&!c.installed,st=!c.present?['idle',t('Not installed')]:unk?['idle',t('Version unknown')]:c.update_available?['run',t('Update available')]:['ok',t('Up to date')];
   const pill=el('span','pill '+st[0]);pill.append(el('span','dot'),document.createTextNode(st[1]));d.append(pill);
-  if(c.present){const b=el('button','btn'+(c.update_available?' primary':''),'Update');b.disabled=!c.update_available||s.job.running||s.playing;
-   b.onclick=async()=>{if(!confirm('Update '+c.label+'? The service is restarted'+(c.name=='tune'?' (playback through Tune stops for a moment).':'.')))return;
-    const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};d.append(b);
-   if((c.name=='drup'||c.name=='s2d')&&s.sdk_latest){const rb=el('button','btn','Rebuild');rb.title='Rebuild with '+s.sdk_latest;rb.disabled=s.job.running||s.playing;
-    rb.onclick=async()=>{if(!confirm('Rebuild '+c.label+' with the Diretta SDK '+s.sdk_latest+'? It takes several minutes; the service is stopped and restarted.'))return;
-     const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};d.append(rb)}}
+  if(c.present){const b=el('button','btn'+(c.update_available?' primary':''),t('Update'));b.disabled=!c.update_available||s.job.running||s.playing;
+   b.onclick=async()=>{if(!confirm(t(c.name=='tune'?'Update {0}? The service is restarted (playback through Tune stops for a moment).':'Update {0}? The service is restarted.',c.label)))return;
+    const r=await post('/api/update/'+c.name);if(!r.ok)alert(t((await r.json()).error));refreshUpd()};d.append(b);
+   if((c.name=='drup'||c.name=='s2d')&&s.sdk_latest){const rb=el('button','btn',t('Rebuild'));rb.title=t('Rebuild with {0}',s.sdk_latest);rb.disabled=s.job.running||s.playing;
+    rb.onclick=async()=>{if(!confirm(t('Rebuild {0} with the Diretta SDK {1}? It takes several minutes; the service is stopped and restarted.',c.label,s.sdk_latest)))return;
+     const r=await post('/api/update/'+c.name);if(!r.ok)alert(t((await r.json()).error));refreshUpd()};d.append(rb)}}
   L.append(d)}
  const j=await(await api('/api/job')).json();$('log').textContent=j.log||'—';
  if(s.job.running&&!$('upd').hidden)setTimeout(refreshUpd,2000)}
 
 $('go').onclick=async()=>{const r=await fetch('/login',{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({token:$('tok').value})});
- if(r.ok)start();else $('err').textContent='Invalid token'};
+ if(r.ok)start();else $('err').textContent=t('Invalid token')};
 $('tok').onkeydown=e=>{if(e.key=='Enter')$('go').click()};
 async function start(){try{await api('/api/setup/status');$('login').hidden=true;$('app').hidden=false;initSetup()}catch(e){}}
-start();
+$('l-en').onclick=()=>setLang('en');$('l-fr').onclick=()=>setLang('fr');
+function rerender(){loadSdk();if(!$('upd').hidden)refreshUpd();if($('err').textContent)$('err').textContent=t('Invalid token');poll();progress()}
+applyLang();start();
 </script></body></html>"""
 
 
@@ -1269,7 +1333,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         path = self.path.split("?")[0]
         if path == "/":
-            return self._send(200, PAGE.encode(), "text/html; charset=utf-8")
+            dl = load_config().get("UI_LANG", "")
+            page = PAGE.replace('data-default-lang=""', f'data-default-lang="{dl}"', 1) if dl in ("en", "fr") else PAGE
+            return self._send(200, page.encode(), "text/html; charset=utf-8")
         if not self._authed():
             return self._json(401, {"error": "auth required"})
         if path == "/api/status":
@@ -1390,7 +1456,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 answers = body.get("answers") or {}
                 if not isinstance(answers, dict):
                     raise ValueError("answers must be an object")
-                SETUP.start(load_config(), body.get("mode", "interactive"), answers, bool(body.get("dry_run")))
+                SETUP.start(load_config(), body.get("mode", "interactive"), answers, bool(body.get("dry_run")),
+                            str(body.get("lang", "")))
                 return self._json(202, {"started": True})
             if path == "/api/setup/input":
                 SETUP.send(str(body.get("text", "")))

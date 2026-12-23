@@ -1,4 +1,4 @@
-import getpass, http.server, importlib.util, io, json, os, shutil, subprocess, tempfile, threading, time, types, unittest, urllib.request, urllib.error
+import getpass, re, http.server, importlib.util, io, json, os, shutil, subprocess, tempfile, threading, time, types, unittest, urllib.request, urllib.error
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("aui", Path(__file__).resolve().parents[1] / "audiophile-ui.py")
@@ -228,6 +228,48 @@ class Sdk(unittest.TestCase):
                 self.assertFalse((home / "other").exists())
             finally:
                 aui.pwd = old
+
+
+class PageI18n(unittest.TestCase):
+    """The page is bilingual: every marked element and every t('…') text must have a French entry."""
+    def setUp(self):
+        self.page = aui.PAGE
+        m = re.search(r"const FR=\{(.*?)\n\};", self.page, re.S)
+        self.fr_src = m.group(1)
+
+    def fr_has(self, key):
+        return ("'" + key.replace("'", "\\'") + "':") in self.fr_src
+
+    def test_every_marked_element_is_translated(self):
+        ids = set(re.findall(r'data-(?:t|tt|ta|tp)="([^"]+)"', self.page))
+        self.assertGreater(len(ids), 40)
+        missing = sorted(i for i in ids if not self.fr_has(i))
+        self.assertEqual(missing, [])
+
+    def test_every_js_text_is_translated(self):
+        js = self.page[self.page.index("<script>"):]
+        js = js[js.index("/* ---------- Power"):]
+        texts = set()
+        for m in re.finditer(r"\bt\(", js):
+            depth, k = 1, m.end()
+            while depth and k < len(js):
+                depth += {"(": 1, ")": -1}.get(js[k], 0); k += 1
+            for lit in re.findall(r"'((?:[^'\\]|\\.)*)'", js[m.end():k]):
+                lit = lit.replace("\\'", "'")
+                if " " in lit or lit[:1].isupper():          # skip identifiers such as 'reboot'
+                    texts.add(lit)
+        texts |= {"Real-time kernel", "Running", "Finished", "Failed", "Interrupted"}
+        self.assertGreater(len(texts), 30)
+        self.assertEqual(sorted(s for s in texts if not self.fr_has(s)), [])
+
+    def test_default_language_follows_the_config(self):
+        with tempfile.TemporaryDirectory() as t:
+            old = aui.CONF_DIR; aui.CONF_DIR = Path(t)
+            try:
+                (Path(t) / "components.env").write_text("UI_LANG=fr\n")
+                self.assertEqual(aui.load_config().get("UI_LANG"), "fr")
+            finally:
+                aui.CONF_DIR = old
 
 
 class UnitFile(unittest.TestCase):
