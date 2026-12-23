@@ -102,6 +102,31 @@ def is_lan_peer(addr: str) -> bool:
     return ip.is_loopback or ip.is_private or ip.is_link_local
 
 
+_LOCAL_SUFFIXES = (".local", ".lan", ".home", ".home.arpa", ".localdomain", ".internal")
+
+
+def host_ok(host_header: str) -> bool:
+    """Accept the Host a browser sends when you type the machine's IP or its
+    local name. A public DNS name (dns-rebinding attack pointing at a LAN IP)
+    is refused."""
+    h = (host_header or "").strip().lower()
+    if not h:
+        return False
+    if h.startswith("["):                      # [ipv6]:port
+        h = h[1:].split("]")[0]
+    elif h.count(":") == 1:                    # name:port / v4:port
+        h = h.split(":")[0]
+    try:
+        ipaddress.ip_address(h.split("%")[0])
+    except ValueError:
+        pass                                   # not an IP literal: judge the name
+    else:
+        return is_lan_peer(h)
+    if "." not in h:
+        return True                            # single-label hostname
+    return h.endswith(_LOCAL_SUFFIXES)
+
+
 def session_value(token: str) -> str:
     return hmac.new(token.encode(), b"audiophile-ui-session", hashlib.sha256).hexdigest()
 
@@ -243,6 +268,8 @@ class SetupRun:
         self.buf = ""          # ANSI-stripped output, capped
         self.base = 0          # absolute offset of buf[0]
         self.last_output = 0.0
+        self.dry_run = False
+        self.pump_done = threading.Event()
         self.state_path = STATE_DIR / "setup.json"
         self.log_path = STATE_DIR / "setup.log"
 
@@ -263,7 +290,8 @@ class SetupRun:
 
     @property
     def running(self) -> bool:
-        return self.proc is not None and self.proc.poll() is None
+        # active until the output pump has drained the pty and saved the final state
+        return self.proc is not None and not self.pump_done.is_set()
 
     def status(self) -> dict:
         st = self._load_raw()
@@ -271,6 +299,7 @@ class SetupRun:
             st["status"] = "interrupted"      # service restarted / machine rebooted
             self._save(status="interrupted")
         st["running"] = self.running
+        st["autooff"] = (STATE_DIR / AUTOOFF_FLAG).exists() and setup_mode_open()
         st["end"] = self.base + len(self.buf)
         return st
 
@@ -305,16 +334,19 @@ class SetupRun:
             self.proc = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave,
                                          start_new_session=True, env=env, cwd=selfdir, close_fds=True)
             os.close(slave)
+            self.pump_done = threading.Event()
             self.master, self.buf, self.base = master, "", 0
             self.last_output = time.time()
+        self.dry_run = dry_run
         STATE_DIR.mkdir(parents=True, exist_ok=True)
+        (STATE_DIR / AUTOOFF_FLAG).unlink(missing_ok=True)
         self.log_path.write_text("")
         self._save(status="running", mode=mode, dry_run=dry_run, started=time.time(), rc=None)
         threading.Thread(target=self._pump, daemon=True).start()
 
     def _pump(self):
         dec = __import__("codecs").getincrementaldecoder("utf-8")("replace")
-        proc, master = self.proc, self.master
+        proc, master, done = self.proc, self.master, self.pump_done
         with open(self.log_path, "a", buffering=1) as log:
             while True:
                 try:
@@ -325,6 +357,8 @@ class SetupRun:
                     break
                 text = strip_ansi(dec.decode(chunk))
                 log.write(text)
+                if "→ finalize" in text and not self.dry_run:
+                    mark_autooff()
                 with self.lock:
                     self.buf += text
                     if len(self.buf) > self.MAX_BUF:
@@ -336,7 +370,10 @@ class SetupRun:
             os.close(master)
         except OSError:
             pass
+        if rc == 0 and not self.dry_run:
+            mark_autooff()
         self._save(status="done" if rc == 0 else "failed", rc=rc, finished=time.time())
+        done.set()
 
     # -- interaction ----------------------------------------------------------
     def read(self, offset: int) -> dict:
@@ -353,14 +390,37 @@ class SetupRun:
             raise RuntimeError("no setup run in progress")
         if len(text) > 1000 or any(ord(c) < 32 for c in text):
             raise ValueError("invalid input")
-        os.write(self.master, (text + "\n").encode())
+        try:
+            os.write(self.master, (text + "\n").encode())
+        except OSError:
+            raise RuntimeError("the wizard has just finished") from None
 
     def interrupt(self) -> None:
         if self.running:
-            os.killpg(self.proc.pid, signal.SIGINT)
+            try:
+                os.killpg(self.proc.pid, signal.SIGINT)
+            except ProcessLookupError:
+                pass
 
 
 SETUP = SetupRun()
+
+AUTOOFF_FLAG = "autooff"       # in STATE_DIR; honoured at idle-exit and at next boot
+
+
+def setup_mode_open() -> bool:
+    return load_config().get("AUTH", "token") == "none"
+
+
+def disable_socket() -> None:
+    subprocess.run(["systemctl", "disable", "--now", "audiophile-ui.socket"],
+                   stdin=subprocess.DEVNULL, check=False)
+
+
+def mark_autooff() -> None:
+    if setup_mode_open():
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        (STATE_DIR / AUTOOFF_FLAG).write_text(str(time.time()))
 _tag_cache: dict[str, tuple[float, str | None]] = {}
 
 
@@ -504,6 +564,7 @@ details{margin:.4rem 0}summary{cursor:pointer;font-weight:600}.opt{display:flex;
  </div>
  <div id="run" hidden>
   <p><b id="st">—</b> <span id="wait" class="wait" hidden>⏳ waiting for your answer</span></p>
+  <p id="off" class="card" hidden>Setup is finished. This web page switches itself off a few minutes after you leave it (the port closes). <button id="offnow">Switch it off now</button></p>
   <pre id="term">—</pre>
   <div class="row"><div><input type="text" id="ans" size="34" placeholder="Your answer…" autocomplete="off">
    <button id="send">Send</button> <button id="enter">Enter</button> <button id="yes">y</button> <button id="no">n</button></div>
@@ -547,6 +608,7 @@ $('again').onclick=()=>{viewing=false;sessionStorage.setItem('aui_dismissed',Str
 const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';poll()});
 $('send').onclick=()=>send($('ans').value);$('enter').onclick=()=>send('');$('yes').onclick=()=>send('y');$('no').onclick=()=>send('n');
 $('ans').onkeydown=e=>{if(e.key=='Enter')send($('ans').value)};
+$('offnow').onclick=async()=>{if(!confirm('Switch the web interface off now? Re-enable later with: sudo ./setup.sh --web'))return;await post('/api/shutdown');document.body.textContent='Web interface switched off. You can close this tab.'};
 $('stop').onclick=()=>{if(confirm('Interrupt the setup? You can start it again later; finished modules are skipped safely.'))post('/api/setup/interrupt')};
 const LABEL={running:'Running…',done:'✓ Finished',failed:'✗ Failed — see the log above',interrupted:'Interrupted (reboot or restart) — you can start again; completed steps are skipped.'};
 async function poll(){clearTimeout(pollT);let again=true;
@@ -555,7 +617,7 @@ async function poll(){clearTimeout(pollT);let again=true;
   const s=await(await api('/api/setup/status')).json();
   lastStarted=s.started||'';
   if(s.status&&(viewing||s.running||!dismissed())){showRun();$('st').textContent=(s.dry_run?'[preview] ':'')+(LABEL[s.status]||s.status);$('st').className=s.status=='failed'?'bad':s.status=='done'?'ok':'';}
-  $('wait').hidden=!L.waiting;$('again').hidden=!!s.running;again=!!s.running;
+  $('wait').hidden=!L.waiting;$('off').hidden=!s.autooff;$('again').hidden=!!s.running;again=!!s.running;
   $('send').disabled=$('enter').disabled=$('yes').disabled=$('no').disabled=!s.running;$('stop').disabled=!s.running;
  }catch(e){if(e.message=='auth')return;$('st').textContent='Reconnecting… (the network may be restarting)'}
  pollT=setTimeout(poll,again?1000:4000)}
@@ -612,6 +674,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj).encode(), extra=extra)
 
     def _authed(self) -> bool:
+        if load_config().get("AUTH", "token") == "none":
+            return True        # setup mode: LAN-only + Host check still enforced in _guard
         token = load_token()
         if not token:
             return False
@@ -631,6 +695,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.server.touch()
         if not is_lan_peer(self.client_address[0]):
             self._json(403, {"error": "LAN only"})
+            return False
+        if not host_ok(self.headers.get("Host", "")):
+            self._json(403, {"error": "unexpected Host header"})
             return False
         if post and self.headers.get("X-AUI") != "1":
             self._json(403, {"error": "missing header"})
@@ -694,7 +761,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(401, {"error": "invalid token"})
         if not self._authed():
             return self._json(401, {"error": "auth required"})
-        if path.startswith("/api/setup/"):
+        if path.startswith("/api/setup/") or path == "/api/shutdown":
             return self._setup_post(path)
         m = re.fullmatch(r"/api/update/(drup|s2d|self)", path)
         if not m:
@@ -734,6 +801,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/setup/input":
                 SETUP.send(str(body.get("text", "")))
                 return self._json(200, {"ok": True})
+            if path == "/api/shutdown":
+                if not setup_mode_open():
+                    return self._json(400, {"error": "only in setup mode"})
+                self._json(200, {"ok": True})
+                threading.Thread(target=lambda: (time.sleep(1), disable_socket()), daemon=True).start()
+                return
             if path == "/api/setup/interrupt":
                 SETUP.interrupt()
                 return self._json(200, {"ok": True})
@@ -769,6 +842,8 @@ def main() -> int:
     srv.timeout = 5
     while not srv.idle():
         srv.handle_request()
+    if setup_mode_open() and (STATE_DIR / AUTOOFF_FLAG).exists():
+        disable_socket()          # setup finished and nobody is looking: close the port
     return 0
 
 

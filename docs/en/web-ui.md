@@ -13,7 +13,7 @@ On a fresh install, run the usual command:
 sudo ./setup.sh
 ```
 
-Interactively it first asks **web browser or terminal?**. Pick the browser: the wizard prints an address (`http://<host-ip>:8090/`) and an access token, then you continue from another device on your network. Shortcuts: `sudo ./setup.sh --web` (browser) and `sudo ./setup.sh --cli` (terminal, no question). The question is skipped with `--unattended`, `--only` or `--dry-run`, so the Tune OS / kickstart integrations are unaffected.
+Interactively it first asks **web browser or terminal?**. Pick the browser: the wizard prints an address (`http://<host-ip>:8090/`) — no password in this mode — then you continue from another device on your network. Shortcuts: `sudo ./setup.sh --web` (browser) and `sudo ./setup.sh --cli` (terminal, no question). The question is skipped with `--unattended`, `--only` or `--dry-run`, so the Tune OS / kickstart integrations are unaffected.
 
 On an already-set-up host the **Updates** screen can also be installed by module `15-web-ui` (asked at the end of the wizard, default **N**).
 
@@ -38,8 +38,8 @@ A **Preview** checkbox runs `--dry-run`. The output is streamed live. The kernel
 | Concern | Choice |
 |---|---|
 | Jitter | **Socket-activated** (`audiophile-ui.socket`, port **8090**) and the process **exits after 5 min idle**. Nothing is resident while music plays. |
-| Exposure | Refuses any peer that is not loopback / private / link-local / ULA, **and** requires a token. |
-| Auth | Random token in `/etc/audiophile-ui/token` (root, mode 0600). Sign in once; a `HttpOnly; SameSite=Strict` cookie follows. `Authorization: Bearer <token>` also works for scripts. State-changing requests need an `X-AUI: 1` header (no cross-site forms). |
+| Exposure | Always refuses any peer that is not loopback / private / link-local / ULA (so a global IPv6 address reachable from the Internet is refused at application level, even with `firewalld` off), **and** any `Host` header that is a public DNS name (blocks DNS-rebinding). Neither check can be turned off. |
+| Auth | Two modes, set when the UI is installed. **Setup mode** (`sudo ./setup.sh --web`): **no login** — type `<ip>:8090` like on GentooPlayer/AudioLinux — and the port **closes itself** when the setup has finished (at idle exit, at the next boot, or immediately with the *Switch it off now* button). **Persistent mode** (module `15-web-ui`, the Updates screen that stays on): a random token in `/etc/audiophile-ui/token` (root, 0600), `HttpOnly; SameSite=Strict` cookie, `Authorization: Bearer <token>` for scripts. State-changing requests need an `X-AUI: 1` header (no cross-site forms). |
 | Playback guard | Updates are refused while an ALSA stream is `RUNNING`. This is best effort — Diretta traffic does not go through ALSA — so the UI also asks you to confirm, because applying an update **stops and restarts** the renderer service. |
 | Build flavour | A rebuild replays the build options you chose at install (`DRUP_BUILD_ENV` / `S2D_BUILD_ENV` in `/etc/audiophile-ui/components.env`, default `LLVM=1`), so an update never silently changes Clang+LTO to a plain build. |
 | Dependencies | Python 3 standard library only. |
@@ -49,7 +49,7 @@ A **Preview** checkbox runs `--dry-run`. The output is streamed live. The kernel
 ```bash
 sudo ./setup.sh --only web-ui      # Updates screen on an existing host
 # then, from a LAN machine:
-#   http://<host-ip>:8090/      token: sudo cat /etc/audiophile-ui/token
+#   http://<host-ip>:8090/      token: sudo cat /etc/audiophile-ui/token   (persistent mode only)
 ```
 
 Module 15 keys: `UA_WEBUI_INSTALL`, `UA_WEBUI_DRUP_BUILD_ENV`, `UA_WEBUI_S2D_BUILD_ENV` (see `extras/answers-example.env`).

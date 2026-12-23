@@ -22,6 +22,14 @@ class Pure(unittest.TestCase):
         for bad in ("8.8.8.8", "2001:4860:4860::8888", "::ffff:8.8.8.8", "garbage"):
             self.assertFalse(aui.is_lan_peer(bad), bad)
 
+    def test_host_ok(self):
+        for ok in ("192.168.1.20:8090", "10.0.0.5", "[fd00::1]:8090", "[fe80::1]:8090", "localhost:8090",
+                   "fedora:8090", "tune-ab12.local:8090", "box.localdomain", "127.0.0.1"):
+            self.assertTrue(aui.host_ok(ok), ok)
+        for bad in ("", "evil.example.com:8090", "attacker.com", "8.8.8.8:8090", "[2001:4860:4860::8888]:8090",
+                    "192.168.1.20.evil.com"):
+            self.assertFalse(aui.host_ok(bad), bad)
+
     def test_build_env(self):
         self.assertTrue(aui.build_env_ok(""))
         self.assertTrue(aui.build_env_ok("LLVM=1 ARCH_NAME=x64-linux-15v3"))
@@ -123,6 +131,23 @@ read -r -p "Name? " n; echo "hello $n"; exit 3
         self.assertEqual(self.run_.status()["status"], "done")
         self.assertEqual(oct((aui.STATE_DIR / "answers.env").stat().st_mode & 0o777), "0o600")
 
+    def test_autooff_flag_only_in_setup_mode(self):
+        (self.t / "conf").mkdir(); aui.CONF_DIR = self.t / "conf"
+        (aui.CONF_DIR / "components.env").write_text("AUTH=none\n")
+        self.run_.start(self.cfg, "guided", {"UA_COLOR": "x"}, False)
+        self.assertTrue(self.wait(lambda: not self.run_.running))
+        self.assertTrue(self.wait(lambda: self.run_.status()["status"] == "done"))
+        self.assertTrue((aui.STATE_DIR / "autooff").exists()); self.assertTrue(self.run_.status()["autooff"])
+        # a dry run never arms the switch-off, and a new run clears a stale flag
+        self.run_.start(self.cfg, "guided", {"UA_COLOR": "x"}, True)
+        self.assertTrue(self.wait(lambda: not self.run_.running)); time.sleep(0.2)
+        self.assertFalse((aui.STATE_DIR / "autooff").exists())
+        # token mode (persistent UI) never arms it
+        (aui.CONF_DIR / "components.env").write_text("AUTH=token\n")
+        self.run_.start(self.cfg, "guided", {"UA_COLOR": "x"}, False)
+        self.assertTrue(self.wait(lambda: not self.run_.running)); time.sleep(0.2)
+        self.assertFalse((aui.STATE_DIR / "autooff").exists())
+
     def test_second_start_refused_and_reboot_is_interrupted(self):
         self.run_.start(self.cfg, "interactive", {}, False)
         self.assertTrue(self.wait(lambda: "Name?" in self.run_.read(0)["text"]))
@@ -198,6 +223,14 @@ class Http(unittest.TestCase):
         c, body, _ = self.req("/api/setup/start", "POST", {"mode": "interactive"}, {"X-AUI": "1", "Cookie": cookie})
         self.assertEqual(c, 400, body)   # no SELF_DIR configured → refused, nothing launched
         self.assertEqual(self.req("/api/setup/start", "POST", {}, {"X-AUI": "1"})[0], 401)
+        # setup mode (AUTH=none): no token needed, but LAN-only + Host checks stay
+        (aui.CONF_DIR / "components.env").write_text("USER_NAME=nobody-xyz\nAUTH=none\n")
+        self.assertEqual(self.req("/api/status")[0], 200)
+        self.assertEqual(self.req("/api/status", headers={"Host": "attacker.example.com"})[0], 403)
+        self.assertEqual(self.req("/api/shutdown", "POST", {}, {})[0], 403)          # needs X-AUI
+        (aui.CONF_DIR / "components.env").write_text("USER_NAME=nobody-xyz\n")        # back to token mode
+        self.assertEqual(self.req("/api/status")[0], 401)
+        self.assertEqual(self.req("/api/shutdown", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 400)  # only in setup mode
         self.assertEqual(self.req("/api/update/evil", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 404)
 
 

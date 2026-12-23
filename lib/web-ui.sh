@@ -12,9 +12,13 @@ webui_valid_env() {
     [[ -z "$1" || "$1" =~ ^([A-Z_][A-Z0-9_]*=[A-Za-z0-9_.+-]*)( [A-Z_][A-Z0-9_]*=[A-Za-z0-9_.+-]*)*$ ]]
 }
 
-# webui_install <drup_build_env> <s2d_build_env> — idempotent.
+# webui_install <drup_build_env> <s2d_build_env> [auth=token|none] — idempotent.
+#   auth=none  : "setup mode" — no login (LAN-only and Host checks still apply),
+#                and the port closes itself once the setup has finished.
+#   auth=token : persistent UI (Updates screen) protected by a generated token.
 webui_install() {
-    local drup_env="${1-LLVM=1}" s2d_env="${2-LLVM=1}"
+    local drup_env="${1-LLVM=1}" s2d_env="${2-LLVM=1}" auth="${3:-token}"
+    [[ "$auth" == "none" || "$auth" == "token" ]] || { log_error "webui_install: auth must be none or token."; return 1; }
     local src="${SCRIPT_DIR}/web-ui" user home
 
     if [[ -z "${SUDO_USER:-}" || "${SUDO_USER}" == "root" ]]; then
@@ -40,6 +44,8 @@ webui_install() {
     run_cmd install -m 0644 "${SCRIPT_DIR}/extras/answers-example.env" "${WEBUI_LIB}/answers-example.env"
     run_cmd install -m 0644 "${src}/audiophile-ui.socket" /etc/systemd/system/audiophile-ui.socket
     run_cmd install -m 0644 "${src}/audiophile-ui.service" /etc/systemd/system/audiophile-ui.service
+    run_cmd install -m 0644 "${src}/audiophile-ui-autooff.service" /etc/systemd/system/audiophile-ui-autooff.service
+    run_cmd rm -f /var/lib/audiophile-ui/autooff
     run_cmd install -d -m 0700 "$WEBUI_CONF"
 
     cat > "${WEBUI_CONF}/components.env" <<CONF
@@ -49,6 +55,7 @@ S2D_DIR=${home}/slim2Diretta
 SELF_DIR=${SCRIPT_DIR}
 DRUP_BUILD_ENV="${drup_env}"
 S2D_BUILD_ENV="${s2d_env}"
+AUTH=${auth}
 CONF
     chmod 0600 "${WEBUI_CONF}/components.env"
 
@@ -63,6 +70,7 @@ CONF
         run_cmd firewall-cmd --reload || true
     fi
     run_cmd systemctl daemon-reload
+    run_cmd systemctl enable audiophile-ui-autooff.service
     run_cmd systemctl enable --now audiophile-ui.socket
 }
 
@@ -71,7 +79,9 @@ webui_print_access() {
     local show="${1:-0}" ip
     ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     log_info "Web UI:  http://${ip:-<host-ip>}:${WEBUI_PORT}/   (open it from another device on your network)"
-    if [[ "$show" -eq 1 && -r "${WEBUI_CONF}/token" ]]; then
+    if grep -q '^AUTH=none' "${WEBUI_CONF}/components.env" 2>/dev/null; then
+        log_info "No password needed (local network only). The page switches itself off once the setup is finished."
+    elif [[ "$show" -eq 1 && -r "${WEBUI_CONF}/token" ]]; then
         log_info "Token:   $(cat "${WEBUI_CONF}/token")"
     else
         log_info "Token:   sudo cat ${WEBUI_CONF}/token"
@@ -81,9 +91,9 @@ webui_print_access() {
 # webui_start — install (defaults) and tell the user where to go. The wizard
 # itself then runs from the browser; this process just exits.
 webui_start() {
-    webui_install LLVM=1 LLVM=1 || return 1
+    webui_install LLVM=1 LLVM=1 none || return 1
     echo
-    webui_print_access 1
+    webui_print_access
     echo
     log_info "Leave this terminal as is: the setup runs from the browser and survives reboots."
     log_info "(To use the terminal wizard instead: sudo ./setup.sh --cli)"

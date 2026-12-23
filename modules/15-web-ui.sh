@@ -26,5 +26,5 @@ fi
 _aui_drup_env=$(resolve_input WEBUI_DRUP_BUILD_ENV "Build options for DRUP rebuilds (default LLVM=1 = Clang+LTO; empty = plain build):" "LLVM=1")
 _aui_s2d_env=$(resolve_input WEBUI_S2D_BUILD_ENV "Build options for slim2Diretta rebuilds (default LLVM=1):" "LLVM=1")
 
-webui_install "$_aui_drup_env" "$_aui_s2d_env" || exit 1
+webui_install "$_aui_drup_env" "$_aui_s2d_env" token || exit 1
 [[ "${DRY_RUN:-0}" -eq 1 ]] || webui_print_access 0

@@ -1,0 +1,11 @@
+[Unit]
+Description=Close the setup web interface once the setup has finished
+ConditionPathExists=/var/lib/audiophile-ui/autooff
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl disable --now audiophile-ui.socket
+ExecStartPost=/usr/bin/rm -f /var/lib/audiophile-ui/autooff
+
+[Install]
+WantedBy=multi-user.target
