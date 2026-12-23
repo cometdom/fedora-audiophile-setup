@@ -639,3 +639,7 @@ Diretta network not configured — run: sudo ./setup.sh --only diretta-network |
   4) other  (any value from 1400 to 16128) |||   4) autre  (toute valeur de 1400 à 16128)
 MTU value (1400-16128): ||| Valeur du MTU (1400-16128) :
 Unattended: the Diretta MTU answer is invalid (use 1-3, or a value from 1400 to 16128). ||| Mode non interactif : la réponse MTU Diretta est invalide (1 à 3, ou une valeur de 1400 à 16128).
+RAM mode is active: /var is in memory, so Tune's data in /var/lib/tune (database, tags, settings) would be LOST at the next reboot. ||| Le mode RAM est actif : /var est en mémoire, les données de Tune dans /var/lib/tune (base, tags, réglages) seraient PERDUES au prochain redémarrage.
+Set it up first: sudo ./setup.sh --only ram-mode, choose P (persistent paths) and accept the Tune Server pair — or disable RAM mode (D) and reboot before installing Tune. ||| Configurez d'abord : sudo ./setup.sh --only ram-mode, choisissez P (chemins persistants) et acceptez la paire Tune Server — ou désactivez le mode RAM (D) et redémarrez avant d'installer Tune.
+These app data exist only in memory right now and are NOT on disk: {1}. ||| Ces données d'applications n'existent qu'en mémoire en ce moment et ne sont PAS sur le disque : {1}.
+Disabling RAM mode and rebooting will lose them. Copy them to disk first (e.g. sudo tar czf ~/backup.tgz <dir>), and restore them after the reboot. ||| Désactiver le mode RAM puis redémarrer les fera perdre. Copiez-les d'abord sur le disque (p. ex. sudo tar czf ~/backup.tgz <dossier>) et restaurez-les après le redémarrage.

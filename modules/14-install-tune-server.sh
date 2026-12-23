@@ -126,6 +126,16 @@ fi
 _ts_flavour=""
 if [[ "$_ts_diretta" -eq 1 ]]; then _ts_flavour=" (Diretta build)"; fi
 
+# Tune keeps its database, tags and settings in /var/lib/tune. If /var is in RAM
+# (RAM mode, volatile or overlay) and that directory is not bind-mounted from
+# disk, everything Tune stores there is lost at the next reboot and the service
+# then fails with 200/CHDIR (seen on a tester's machine). A warning only.
+_ts_varfs="${TUNE_VAR_FSTYPE:-$(findmnt -no FSTYPE -T /var/lib 2>/dev/null || true)}"
+if [[ "$_ts_varfs" == "tmpfs" || "$_ts_varfs" == "overlay" ]] && ! mountpoint -q /var/lib/tune 2>/dev/null; then
+    log_warn "RAM mode is active: /var is in memory, so Tune's data in /var/lib/tune (database, tags, settings) would be LOST at the next reboot."
+    log_warn "Set it up first: sudo ./setup.sh --only ram-mode, choose P (persistent paths) and accept the Tune Server pair — or disable RAM mode (D) and reboot before installing Tune."
+fi
+
 # The Diretta NIC and its MTU are shared with DRUP / slim2Diretta: reuse what
 # module 09-diretta-network (or module 10/11) already set, else set it now.
 if [[ "$_ts_diretta" -eq 1 && "${DRY_RUN:-0}" -eq 0 ]]; then

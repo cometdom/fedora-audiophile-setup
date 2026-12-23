@@ -731,6 +731,7 @@ _ram_do_enable() {
 
 _ram_do_disable() {
     log_step "Disable RAM mode — reverting all artefacts"
+    _ram_warn_data_in_ram
 
     local current_args changed=0
     current_args=$(_ram_grubby_args)
@@ -915,6 +916,33 @@ _ram_preset_target() {
     else
         echo "$default"
     fi
+}
+
+# _ram_session_volatile — true when this very session keeps /var in memory
+# (volatile: tmpfs; overlay: the whole root). RAM_VAR_FSTYPE is a test hook.
+_ram_session_volatile() {
+    local fs="${RAM_VAR_FSTYPE:-$(findmnt -no FSTYPE -T /var/lib 2>/dev/null || true)}"
+    [[ "$fs" == "tmpfs" || "$fs" == "overlay" ]]
+}
+
+# _ram_warn_data_in_ram — before disabling, name the app data that exists only in
+# memory right now (known presets whose directory is not backed by a persistent
+# bind mount): it disappears at the reboot that follows, because the disk's own
+# /var never received it. A warning only, no extra prompt.
+_ram_warn_data_in_ram() {
+    _ram_session_volatile || return 0
+    local _entry name units src tgt key found=()
+    for _entry in "${_RAM_KNOWN_APPS[@]}"; do
+        IFS='|' read -r name units src tgt key <<< "$_entry"
+        tgt=$(_ram_preset_target "$key" "$tgt")
+        [[ -d "$tgt" ]] || continue
+        mountpoint -q "$tgt" 2>/dev/null && continue
+        [[ -n "$(ls -A "$tgt" 2>/dev/null)" ]] || continue
+        found+=("$name ($tgt)")
+    done
+    [[ ${#found[@]} -eq 0 ]] && return 0
+    log_warn "These app data exist only in memory right now and are NOT on disk: ${found[*]}."
+    log_warn "Disabling RAM mode and rebooting will lose them. Copy them to disk first (e.g. sudo tar czf ~/backup.tgz <dir>), and restore them after the reboot."
 }
 
 _ram_persist_unit_name() {
