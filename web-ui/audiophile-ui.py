@@ -1275,7 +1275,7 @@ let partial='',total=0,cur=0,curName='',nLines=0;
 function resetTerm(){offset=0;partial='';total=0;cur=0;curName='';nLines=0;$('term').replaceChildren();progress()}
 function addLine(l){const m=/^\[(\d\d:\d\d:\d\d)\]\s+(STEP|INFO|WARN|ERROR)\s?(.*)$/.exec(l);const d=el('span','ln');
  if(m){const msg=m[3].trim();d.className='ln '+m[2];d.append(el('span','t',m[1]+' '),el('span','lv',m[2]),el('span','m',' '+msg));
-  let x=/Running (\d+) module/.exec(msg);if(x)total=+x[1];
+  let x=/(?:Running|Exécution de) (\d+) module/.exec(msg);if(x)total=+x[1];
   x=/^→\s*(\S+)/.exec(msg);if(x&&m[2]=='STEP'){cur++;curName=x[1]}}
  else d.textContent=l;
  $('term').append(d);if(++nLines>4000){$('term').firstChild.remove();nLines--}}
@@ -1310,7 +1310,7 @@ async function poll(){clearTimeout(pollT);let again=true;
    const yn=/\[(Y\/n|y\/N|O\/n|o\/N)\]\s*$/.test(partial);
    const asking=s.running&&partial&&(L.waiting||yn);
    $('ask').hidden=!asking;if(asking){$('askq').textContent=partial.trim();$('yn').hidden=!yn;$('ans').type=/password|mot de passe/i.test(partial)?'password':'text'}
-   const noSdk=ended&&s.status=='failed'&&/Diretta SDK not found/.test($('term').textContent);$('bsdk').hidden=!noSdk;$('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed'&&!noSdk);
+   const noSdk=ended&&s.status=='failed'&&/Diretta SDK not found|SDK Diretta introuvable/.test($('term').textContent);$('bsdk').hidden=!noSdk;$('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed'&&!noSdk);
    if(ended&&s.status=='done'){$('bokp').textContent=s.dry_run?t('This was a preview: nothing was changed.'):t('Reboot to start on the real-time kernel.');
     $('b-reboot').hidden=!!s.dry_run;$('offnow').hidden=!s.autooff;$('keeprow').hidden=!(s.setup_mode&&!s.dry_run&&!keptCode);$('keptbox').hidden=!keptCode}
    again=s.running}
