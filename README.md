@@ -5,7 +5,7 @@ Turn a clean **Fedora 43, 44 or 45 minimal** install into a tuned audiophile pla
 > 🆕 **First time installing Linux?** Read the step-by-step newbie walkthrough first — it takes you from empty mini-PC to first listening test, no prior knowledge assumed.
 > Available in: **English** ([web](docs/en/newbie-walkthrough.md) · [PDF](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-en.pdf)) · **Français** ([web](docs/fr/newbie-walkthrough.md) · [PDF](https://github.com/cometdom/fedora-audiophile-setup/releases/latest/download/newbie-walkthrough-fr.pdf))
 
-> **Status: v2.4.5** — Production-ready on Fedora 43/44 (x86_64); Fedora 45 supported (kernel-rt available in the COPR; not yet validated on the maintainer's hardware). All modules implemented.
+> **Status: v2.4.5** — Production-ready on Fedora 43/44/45 (x86_64); Fedora 45 validated end-to-end on real audio hardware. All modules implemented and tested.
 
 ## What it does
 
