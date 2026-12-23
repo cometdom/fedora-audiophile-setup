@@ -125,6 +125,12 @@ if [[ -z "$_ts_version" ]]; then
 fi
 _ts_flavour=""
 if [[ "$_ts_diretta" -eq 1 ]]; then _ts_flavour=" (Diretta build)"; fi
+
+# The Diretta NIC and its MTU are shared with DRUP / slim2Diretta: reuse what
+# module 09-diretta-network (or module 10/11) already set, else set it now.
+if [[ "$_ts_diretta" -eq 1 && "${DRY_RUN:-0}" -eq 0 ]]; then
+    diretta_network_ensure || log_warn "Diretta network not configured — run: sudo ./setup.sh --only diretta-network"
+fi
 log_info "Tune Server version: ${_ts_version}${_ts_flavour}"
 
 # if-blocks, not `[[ ]] && cmd`: this file is sourced under `set -e`, and a

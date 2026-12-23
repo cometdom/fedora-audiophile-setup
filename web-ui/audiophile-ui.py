@@ -782,6 +782,46 @@ def tune_steps(cfg: dict):
               "--unattended", "--answers", str(f)])]
 
 
+NET_LINK = Path(os.environ.get("AUI_LINK_FILE", "/etc/systemd/network/10-diretta.link"))
+NET_LIVE = Path(os.environ.get("AUI_NET_LIVE", "/sys/class/net/eth-diretta/mtu"))
+NET_MTU_MIN, NET_MTU_MAX = 1400, 16128             # any value in between is accepted by wizard module 09-diretta-network
+
+
+def diretta_net_status() -> dict:
+    """The ONE MTU shared by DRUP, slim2Diretta and Tune (udev .link written by the wizard)."""
+    mtu = None
+    try:
+        m = re.search(r"^MTUBytes=(\d+)\s*$", NET_LINK.read_text(), re.M)
+        mtu = int(m.group(1)) if m else None
+    except OSError:
+        pass
+    try:
+        live = int(NET_LIVE.read_text().strip())
+    except (OSError, ValueError):
+        live = None
+    return {"configured": mtu is not None, "mtu": mtu, "live": live,
+            "reboot_needed": mtu is not None and live != mtu}
+
+
+def net_steps(cfg: dict, mtu):
+    """Change the shared Diretta MTU by re-running wizard module 09 (it also keeps the NIC choice)."""
+    if not isinstance(mtu, int) or isinstance(mtu, bool) or not NET_MTU_MIN <= mtu <= NET_MTU_MAX:
+        raise ValueError("MTU must be a number from 1400 to 16128")
+    if not diretta_net_status()["configured"]:
+        raise ValueError("The Diretta network is not configured yet — run the setup first")
+    selfdir = cfg.get("SELF_DIR", "")
+    if not selfdir or not Path(selfdir, "setup.sh").is_file():
+        raise ValueError("setup.sh not found (SELF_DIR in components.env)")
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    f = STATE_DIR / "net-answers.env"
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(render_answers({"UA_DIRETTA_NET": "Y", "UA_DIRETTA_MTU": str(mtu), "UA_MTU_RECONFIGURE": "Y"}))
+    return [("set the Diretta MTU (wizard module 09)",
+             ["bash", str(Path(selfdir) / "setup.sh"), "--cli", "--only", "diretta-network",
+              "--unattended", "--answers", str(f)])]
+
+
 def plan_steps(name: str, cfg: dict):
     """Return [(description, argv)] for the update of `name`, or raise ValueError."""
     if name == "tune":
@@ -1162,6 +1202,14 @@ const FR={
  'Re-run the DRUP tuner when already applied (default N)':'Relancer le tuner DRUP s\'il est déjà appliqué (défaut N)',
  'Reboot at the end (default N)':'Redémarrer à la fin (défaut N)',
  'Reboot immediately after disable (default Y)':'Redémarrer immédiatement après la désactivation (défaut Y)',
+ 'Configure the Diretta NIC name + the ONE MTU shared by DRUP, slim2Diretta and Tune (default Y)':'Configurer le nom de la carte Diretta + l’UNIQUE MTU commun à DRUP, slim2Diretta et Tune (défaut Y)',
+ '1=1500, 2=9014, 3=16128, 4=other (see next line), or directly a value 1400-16128 (default 2)':'1=1500, 2=9014, 3=16128, 4=autre (voir la ligne suivante), ou directement une valeur de 1400 à 16128 (défaut 2)',
+ 'MTU 1400-16128, asked only when UA_DIRETTA_MTU=4':'MTU de 1400 à 16128, demandé seulement si UA_DIRETTA_MTU=4',
+ 'Diretta NIC number (default 1; no question with a single NIC)':'Numéro de la carte Diretta (défaut 1 ; aucune question avec une seule carte)',
+ 'Diretta network':'Réseau Diretta','MTU {0} — shared by DirettaRendererUPnP, slim2Diretta and Tune Server':'MTU {0} — commun à DirettaRendererUPnP, slim2Diretta et Tune Server',
+ 'standard':'standard','jumbo':'jumbo','maximum':'maximum','Applied at next reboot':'Appliqué au prochain redémarrage','Apply':'Appliquer',
+ 'Set the Diretta MTU to {0}? It applies at the next reboot, and the Diretta target must use the same value.':'Régler le MTU Diretta sur {0} ? Il s’applique au prochain redémarrage, et la cible Diretta doit utiliser la même valeur.',
+ 'MTU must be a number from 1400 to 16128':'Le MTU doit être un nombre de 1400 à 16128','The Diretta network is not configured yet — run the setup first':'Le réseau Diretta n’est pas encore configuré — lancez d’abord l’installation',
  'Reconfigure an already-set Diretta MTU (default N)':'Reconfigurer un MTU Diretta déjà réglé (défaut N)',
  'Same for slim2Diretta (default LLVM=1)':'Idem pour slim2Diretta (défaut LLVM=1)',
  'Share name (as listed by the NAS)':'Nom du partage (tel que listé par le NAS)',
@@ -1231,7 +1279,7 @@ $('b-reboot').onclick=$('reboot').onclick;
 
 /* ---------- Setup: form ---------- */
 const NAMES={'01-kernel-rt':'Real-time kernel','02-system-tuning':'CPU isolation','03-network-stack':'Network','04-tmpfs-disk':'Fewer disk writes',
- '05-services-cleanup':'Services','06-cpu-states':'CPU power states','10-install-drup':'DirettaRendererUPnP','11-install-slim2diretta':'slim2Diretta',
+ '05-services-cleanup':'Services','09-diretta-network':'Diretta network','06-cpu-states':'CPU power states','10-install-drup':'DirettaRendererUPnP','11-install-slim2diretta':'slim2Diretta',
  '12-install-slim2upnp':'slim2UPnP','13-ram-mode':'RAM mode','14-install-tune-server':'Tune Server','15-web-ui':'Web interface','99-finalize':'Finish'};
 let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='',sdkBusy=false;
 const dismissed=()=>sessionStorage.getItem('aui_dismissed')===String(lastStarted);
@@ -1341,6 +1389,17 @@ async function refreshUpd(){
     rb.onclick=async()=>{if(!confirm(t('Rebuild {0} with the Diretta SDK {1}? It takes several minutes; the service is stopped and restarted.',c.label,s.sdk_latest)))return;
      const r=await post('/api/update/'+c.name);if(!r.ok)alert(t((await r.json()).error));refreshUpd()};d.append(rb)}}
   L.append(d)}
+ const n=s.diretta_net;
+ if(n&&n.configured){const d=el('div','card comp'),l=el('div');l.style.flex='1';l.append(el('h3','',t('Diretta network')));
+  l.append(el('div','meta',t('MTU {0} — shared by DirettaRendererUPnP, slim2Diretta and Tune Server',n.mtu)));d.append(l);
+  const sel=document.createElement('input');sel.type='number';sel.min=1400;sel.max=16128;sel.step=1;sel.value=n.mtu;sel.style.width='7rem';sel.setAttribute('list','mtus');
+  const dl=document.createElement('datalist');dl.id='mtus';for(const v of [1500,9014,16128]){const o=document.createElement('option');o.value=v;o.label=v==1500?t('standard'):v==9014?t('jumbo'):t('maximum');dl.append(o)}
+  d.append(sel,dl);
+  if(n.reboot_needed){const p=el('span','pill run');p.append(el('span','dot'),document.createTextNode(t('Applied at next reboot')));d.append(p)}
+  const b=el('button','btn',t('Apply'));b.disabled=s.job.running||s.playing;
+  b.onclick=async()=>{const v=Number(sel.value);if(!Number.isInteger(v)||v<1400||v>16128){alert(t('MTU must be a number from 1400 to 16128'));return}
+   if(v==n.mtu)return;if(!confirm(t('Set the Diretta MTU to {0}? It applies at the next reboot, and the Diretta target must use the same value.',sel.value)))return;
+   const r=await post('/api/diretta-net',{mtu:v});if(!r.ok)alert(t((await r.json()).error));refreshUpd()};d.append(b);L.append(d)}
  const j=await(await api('/api/job')).json();$('log').textContent=j.log||'—';
  if(s.job.running&&!$('upd').hidden)setTimeout(refreshUpd,2000)}
 
@@ -1432,6 +1491,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             _sdk = sdk_installed(_home) if _home else []
             return self._json(200, {
                 "components": comps, "playing": alsa_running(), "sdk_latest": _sdk[-1] if _sdk else None,
+                "diretta_net": diretta_net_status(),
                 "job": {"running": JOB.running or SETUP.running, "component": JOB.component, "rc": JOB.rc}})
         if path == "/api/catalog":
             try:
@@ -1504,6 +1564,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(202, {"started": entry["name"]})
         if path.startswith("/api/setup/") or path in ("/api/shutdown", "/api/power", "/api/keep"):
             return self._setup_post(path)
+        if path == "/api/diretta-net":
+            if SETUP.running:
+                return self._json(409, {"error": "a setup run is in progress"})
+            try:
+                steps = net_steps(load_config(), self._body().get("mtu"))
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            if not JOB.start("net", steps):
+                return self._json(409, {"error": "another update is already running"})
+            return self._json(202, {"started": "net"})
         m = re.fullmatch(r"/api/update/(drup|s2d|self|tune)", path)
         if not m:
             return self._json(404, {"error": "not found"})

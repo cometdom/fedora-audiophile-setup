@@ -136,6 +136,34 @@ class Sdk(unittest.TestCase):
             finally:
                 aui.TUNE_STATE, aui.STATE_DIR, aui.TUNE_UNIT = old
 
+    def test_diretta_net_status_and_mtu_change(self):
+        with tempfile.TemporaryDirectory() as t:
+            tp = Path(t); (tp / "self").mkdir(); (tp / "self" / "setup.sh").write_text("#!/bin/bash\n")
+            old = (aui.NET_LINK, aui.NET_LIVE, aui.STATE_DIR)
+            aui.NET_LINK, aui.NET_LIVE, aui.STATE_DIR = tp / "10-diretta.link", tp / "live-mtu", tp / "state"
+            cfg = {"SELF_DIR": str(tp / "self")}
+            try:
+                self.assertEqual(aui.diretta_net_status(), {"configured": False, "mtu": None, "live": None, "reboot_needed": False})
+                with self.assertRaises(ValueError):
+                    aui.net_steps(cfg, 9014)                                        # nothing configured yet: setup first
+                aui.NET_LINK.write_text("[Match]\nMACAddress=aa:bb:cc:00:00:01\n[Link]\nName=eth-diretta\nMTUBytes=9014\n")
+                self.assertTrue(aui.diretta_net_status()["reboot_needed"])        # NIC not renamed/applied yet
+                aui.NET_LIVE.write_text("9014\n")
+                self.assertEqual(aui.diretta_net_status(), {"configured": True, "mtu": 9014, "live": 9014, "reboot_needed": False})
+                aui.NET_LIVE.write_text("1500\n"); self.assertTrue(aui.diretta_net_status()["reboot_needed"])
+                for bad in (1399, 16129, 162128, "9014", True, None, 0, 9014.5):
+                    with self.assertRaises(ValueError):
+                        aui.net_steps(cfg, bad)
+                self.assertIn("UA_DIRETTA_MTU=9000", Path(aui.net_steps(cfg, 9000)[0][1][-1]).read_text())   # any value in range
+                argv = aui.net_steps(cfg, 16128)[0][1]
+                self.assertEqual(argv[2:6], ["--cli", "--only", "diretta-network", "--unattended"])
+                ans = Path(argv[-1]).read_text()
+                for want in ("UA_DIRETTA_NET=Y", "UA_DIRETTA_MTU=16128", "UA_MTU_RECONFIGURE=Y"):
+                    self.assertIn(want, ans)
+                self.assertEqual(oct(Path(argv[-1]).stat().st_mode & 0o777), "0o600")
+            finally:
+                aui.NET_LINK, aui.NET_LIVE, aui.STATE_DIR = old
+
     def test_rebuild_forces_the_newest_sdk(self):
         with tempfile.TemporaryDirectory() as t:
             home = Path(t); (home / "DirettaRendererUPnP" / ".git").mkdir(parents=True)

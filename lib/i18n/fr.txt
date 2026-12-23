@@ -628,3 +628,14 @@ slim2Diretta not installed (module 11 skipped) ||| slim2Diretta non installé (m
 slim2upnp.service enabled ||| slim2upnp.service activé
 slim2upnp.service installed but not enabled ||| slim2upnp.service installé mais non activé
 slim2UPnP not installed (module 12 skipped) ||| slim2UPnP non installé (module 12 ignoré)
+No physical ethernet interface found — cannot configure the Diretta network. ||| Aucune interface Ethernet physique trouvée — impossible de configurer le réseau Diretta.
+Diretta network: NIC {1}, MTU {2} (shared by DRUP, slim2Diretta and Tune Server). ||| Réseau Diretta : carte {1}, MTU {2} (partagé par DRUP, slim2Diretta et Tune Server).
+Diretta network (MTU / jumbo frames) ||| Réseau Diretta (MTU / jumbo frames)
+Configure the Diretta network (stable NIC name and MTU, shared by every Diretta application)? ||| Configurer le réseau Diretta (nom stable de la carte et MTU, communs à toutes les applications Diretta) ?
+Skipping Diretta network. ||| Réseau Diretta ignoré.
+Diretta NIC {1}: MTU {2} — used by DRUP, slim2Diretta and Tune Server. Applied at next boot. ||| Carte Diretta {1} : MTU {2} — utilisé par DRUP, slim2Diretta et Tune Server. Appliqué au prochain démarrage.
+The Diretta MTU is already set to {1} (shared by all Diretta applications). If the installer asks for a jumbo-frame MTU, enter the same value. ||| Le MTU Diretta est déjà réglé sur {1} (commun à toutes les applications Diretta). Si l'installateur demande un MTU jumbo, saisissez la même valeur.
+Diretta network not configured — run: sudo ./setup.sh --only diretta-network ||| Réseau Diretta non configuré — lancez : sudo ./setup.sh --only diretta-network
+  4) other  (any value from 1400 to 16128) |||   4) autre  (toute valeur de 1400 à 16128)
+MTU value (1400-16128): ||| Valeur du MTU (1400-16128) :
+Unattended: the Diretta MTU answer is invalid (use 1-3, or a value from 1400 to 16128). ||| Mode non interactif : la réponse MTU Diretta est invalide (1 à 3, ou une valeur de 1400 à 16128).
