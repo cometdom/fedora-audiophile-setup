@@ -40,10 +40,11 @@ esac''')
     def stub(self, name, body):
         p = self.bin / name; p.write_text("#!/bin/bash\n" + body + "\n"); p.chmod(p.stat().st_mode | stat.S_IEXEC)
 
-    def run_module(self, ua=None, dry=False, script=FAKE_INSTALLER, rc="0", api=API):
+    def run_module(self, ua=None, dry=False, script=FAKE_INSTALLER, rc="0", api=API, extra_env=None):
         env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.d), "STUB_LOG": str(self.log),
-               "FAKE_API": api, "FAKE_SCRIPT": script, "FAKE_RC": rc, "UA_TUNE_INSTALL": "Y"}
-        env.update({f"UA_{k}": v for k, v in (ua or {}).items()})
+               "FAKE_API": api, "FAKE_SCRIPT": script, "FAKE_RC": rc, "UA_TUNE_INSTALL": "Y",
+               "TUNE_STATE_FILE": str(self.d / "state" / "tune.env")}
+        env.update({f"UA_{k}": v for k, v in (ua or {}).items()}); env.update(extra_env or {})
         cmd = f'set -euo pipefail; SCRIPT_DIR={ROOT}; UNATTENDED=1; DRY_RUN={1 if dry else 0}; ' \
               f'source {ROOT}/lib/common.sh; LOG_FILE=/dev/null; source {ROOT}/modules/14-install-tune-server.sh'
         r = subprocess.run(["bash", "-c", cmd], env=env, capture_output=True, text=True, cwd=ROOT)
@@ -52,6 +53,17 @@ esac''')
     def test_default_off(self):
         r, log = self.run_module({"TUNE_INSTALL": "N"})
         self.assertEqual(r.returncode, 0); self.assertEqual(log, "")
+
+    def test_state_file_records_what_was_installed(self):
+        st = self.d / "tune.env"
+        r, _ = self.run_module({"TUNE_PORT": "8889"}, extra_env={"TUNE_STATE_FILE": str(st)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(st.read_text().splitlines(), ["TUNE_VERSION=1.0.0-rc21", "TUNE_DIRETTA=1", "TUNE_PORT=8889", "TUNE_MUSIC_DIR="])
+        st.unlink()
+        r, _ = self.run_module(dry=True, extra_env={"TUNE_STATE_FILE": str(st)})
+        self.assertFalse(st.exists())                                            # dry-run writes nothing
+        r, _ = self.run_module(rc="1", extra_env={"TUNE_STATE_FILE": str(st)})
+        self.assertNotEqual(r.returncode, 0); self.assertFalse(st.exists())      # failed installer: no state
 
     def test_latest_published_and_args_passed(self):
         r, log = self.run_module({"TUNE_PORT": "8889", "TUNE_MUSIC_DIR": str(self.d / "music")})

@@ -5,7 +5,7 @@
 An optional browser page on your LAN with two screens:
 
 - **Setup** — runs this wizard from the browser (no terminal needed after the first command).
-- **Updates** — shows whether **DirettaRendererUPnP**, **slim2Diretta** and **this repository** have a newer release, and applies the update.
+- **Updates** — shows whether **DirettaRendererUPnP**, **slim2Diretta**, **Tune Server** and **this repository** have a newer release, and applies the update.
 
 ## Starting it
 
@@ -41,7 +41,7 @@ Module `14-install-tune-server` (asked in the wizard, default **N**; a form entr
 - **Diretta build** (default *yes*, x86_64, glibc ≥ 2.38 — every supported Fedora): Tune Server compiled with the Diretta output, so it can play to a Diretta target. It embeds its own SDK: the **Diretta Host SDK is not needed** for it (that SDK is only for DirettaRendererUPnP / slim2Diretta).
 - Installed by Tune's installer: `/opt/tune`, data in `/var/lib/tune`, settings in `/etc/default/tune-server`, system user `tune`, `tune-server.service`, and (Diretta build) a separate drop-in granting only `CAP_NET_RAW`. The web interface is on port **8888**.
 - A music folder under `/home` is closed to other accounts on Fedora; the module offers to give the `tune` account read access to that folder only (`setfacl`).
-- **Updating the Diretta build:** re-run the module (`sudo ./setup.sh --only install-tune-server`). Do **not** use Tune's in-app updater for it: it would install the build without Diretta.
+- **Updating the Diretta build:** the **Updates** tab lists *Tune Server* with the installed and the latest published version (the newest release that actually ships the Diretta build). **Update** re-runs this module with the same choices as the first install (build, port, music folder); the service restarts, and the button is refused while an audio stream is running. The installed version is recorded by the module in `/var/lib/audiophile-setup/tune.env`; a Tune Server installed another way shows *Version unknown* and can still be reinstalled to the latest. From a terminal: `sudo ./setup.sh --only install-tune-server`. Do **not** use Tune's in-app updater for the Diretta build: it would install the build without Diretta.
 - Trust: the installer is fetched over HTTPS from Tune's download host and run as root, exactly as Tune's own download page instructs; its SHA-256 is logged. The signed `SHA256SUMS` it then verifies covers the program archive.
 
 ## Reboot and shut down
@@ -89,4 +89,4 @@ The job log shown in the page is also in `/var/lib/audiophile-ui/job.log`.
 
 ## Roadmap (not implemented)
 
-Update check for Tune Server in the Updates tab; a non-interactive mode for DRUP / slim2Diretta installs (so the *Advanced form* needs no relayed questions).
+A non-interactive mode for DRUP / slim2Diretta installs (so the *Advanced form* needs no relayed questions).

@@ -158,6 +158,18 @@ if ! bash "$_ts_script" "${_ts_args[@]}"; then
     exit 1
 fi
 
+# --- Remember what was installed (the web UI's Updates tab reads this) --------
+
+_ts_state="${TUNE_STATE_FILE:-/var/lib/audiophile-setup/tune.env}"
+# Best effort: a failure here must never turn a successful install into a failed run.
+if install -d -m 0755 "$(dirname "$_ts_state")" 2>/dev/null \
+    && printf 'TUNE_VERSION=%s\nTUNE_DIRETTA=%s\nTUNE_PORT=%s\nTUNE_MUSIC_DIR=%s\n' \
+        "$_ts_version" "$_ts_diretta" "$_ts_port" "$_ts_music" > "$_ts_state" 2>/dev/null; then
+    chmod 0644 "$_ts_state"
+else
+    log_warn "Could not record the installed Tune version in ${_ts_state} (the Updates page will not know it)."
+fi
+
 # --- Let the service read a music folder under /home (Fedora closes it) -------
 
 if [[ -n "$_ts_music" && "$_ts_music" == /home/* ]]; then

@@ -194,6 +194,82 @@ def render_answers(answers: dict) -> str:
     return "\n".join(lines) + ("\n" if lines else "")
 
 
+TUNE_STATE = Path(os.environ.get("AUI_TUNE_STATE", "/var/lib/audiophile-setup/tune.env"))
+TUNE_API = os.environ.get("AUI_TUNE_API", "https://mozaiklabs.fr/api/tune/releases?per_page=10")
+TUNE_DIRETTA_DROPIN = Path("/etc/systemd/system/tune-server.service.d/diretta.conf")
+TUNE_UNIT = Path("/etc/systemd/system/tune-server.service")
+_TUNE_TAG = re.compile(r"^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
+
+
+def tune_key(v: str):
+    """Sortable key for 1.2.3 / 1.2.3-rc21 / 1.2.3-rc17.1 (a final release beats its release candidates)."""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-(.+))?", (v or "").strip())
+    if not m:
+        return None
+    pre = m.group(4)
+    nums = tuple(int(n) for n in re.findall(r"\d+", pre)) if pre else ()
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 1 if pre is None else 0, nums)
+
+
+def pick_tune_release(releases, diretta: bool) -> str | None:
+    """Newest published release (draft/pre-release excluded) that ships the wanted build."""
+    best = None
+    for r in releases if isinstance(releases, list) else []:
+        if not isinstance(r, dict) or r.get("draft") or r.get("prerelease"):
+            continue
+        t = r.get("tag_name", "")
+        if not isinstance(t, str) or not _TUNE_TAG.match(t):
+            continue
+        names = [a.get("name", "") for a in r.get("assets", []) if isinstance(a, dict)]
+        if diretta and not any("diretta-linux-x64" in n and n.endswith(".tar.gz") for n in names):
+            continue
+        if best is None or tune_key(t) > tune_key(best):
+            best = t
+    return best.lstrip("v") if best else None
+
+
+def tune_update_available(installed: str | None, latest: str | None) -> bool:
+    a, b = tune_key(installed or ""), tune_key(latest or "")
+    if b is None:
+        return False
+    return a is None or b > a      # unknown installed version: let the user reinstall the latest
+
+
+def tune_state() -> dict:
+    try:
+        return parse_env_file(TUNE_STATE.read_text())
+    except OSError:
+        return {}
+
+
+def tune_remote(diretta: bool) -> str | None:
+    key = f"tune-{int(diretta)}"
+    hit = _tag_cache.get(key)
+    if hit and time.time() - hit[0] < TAG_CACHE_SECONDS:
+        return hit[1]
+    pick = None
+    try:
+        import urllib.request
+        with urllib.request.urlopen(TUNE_API, timeout=8) as r:
+            pick = pick_tune_release(json.loads(r.read(6_000_000)), diretta)
+    except Exception:
+        pick = None
+    _tag_cache[key] = (time.time(), pick)
+    return pick
+
+
+def tune_status() -> dict:
+    st = tune_state()
+    present = bool(st) or TUNE_UNIT.exists()
+    diretta = st.get("TUNE_DIRETTA") == "1" if st else TUNE_DIRETTA_DROPIN.exists()
+    installed = st.get("TUNE_VERSION") or None
+    latest = tune_remote(diretta)
+    return {"name": "tune", "label": "Tune Server" + (" (Diretta build)" if diretta else ""), "dir": None,
+            "installed": installed, "latest": latest, "present": present,
+            "update_available": present and bool(latest) and tune_update_available(installed, latest),
+            "service": "tune-server.service", "service_active": service_active("tune-server.service")}
+
+
 SDK_BASE = os.environ.get("AUI_SDK_BASE", "https://preview.diretta.link/")
 SDK_TERMS_URL = "https://help.diretta.link/en/support/solutions/articles/73000661107-diretta-host-sdk"
 _SDK_NAME = re.compile(r"^DirettaHostSDK_(\d+)_(\d+)_(\d+)$")
@@ -677,8 +753,37 @@ def sdk_steps(cfg: dict, entry: dict, client: str):
     return [("download SDK", download), ("extract SDK", extract)]
 
 
+def tune_steps(cfg: dict):
+    """Update Tune Server by re-running wizard module 14 with the answers of the first install
+    (same flavour, port, music folder), pinned to the newest release that has that flavour."""
+    st = tune_state()
+    if not st and not TUNE_UNIT.exists():
+        raise ValueError("Tune Server is not installed")
+    selfdir = cfg.get("SELF_DIR", "")
+    if not selfdir or not Path(selfdir, "setup.sh").is_file():
+        raise ValueError("setup.sh not found (SELF_DIR in components.env)")
+    diretta = st.get("TUNE_DIRETTA") == "1" if st else TUNE_DIRETTA_DROPIN.exists()
+    ans = {"UA_TUNE_INSTALL": "Y", "UA_TUNE_DIRETTA": "Y" if diretta else "N", "UA_TUNE_VERSION": ""}
+    if re.fullmatch(r"\d{4,5}", st.get("TUNE_PORT", "")):
+        ans["UA_TUNE_PORT"] = st["TUNE_PORT"]
+    music = st.get("TUNE_MUSIC_DIR", "")
+    if music and music.startswith("/") and ".." not in music and not re.search(r"\s", music) and Path(music).is_dir():
+        ans["UA_TUNE_MUSIC_DIR"] = music
+        ans["UA_TUNE_MUSIC_ACL"] = "Y"
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    f = STATE_DIR / "tune-answers.env"
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(render_answers(ans))
+    return [("re-run module 14 (Tune's official installer)",
+             ["bash", str(Path(selfdir) / "setup.sh"), "--cli", "--only", "install-tune-server",
+              "--unattended", "--answers", str(f)])]
+
+
 def plan_steps(name: str, cfg: dict):
     """Return [(description, argv)] for the update of `name`, or raise ValueError."""
+    if name == "tune":
+        return tune_steps(cfg)
     c = COMPONENTS[name]
     directory = cfg.get(c["conf_dir"], "")
     user = cfg.get("USER_NAME", "")
@@ -1087,7 +1192,7 @@ async function refreshUpd(){
   const unk=c.present&&!c.installed,st=!c.present?['idle','Not installed']:unk?['idle','Version unknown']:c.update_available?['run','Update available']:['ok','Up to date'];
   const pill=el('span','pill '+st[0]);pill.append(el('span','dot'),document.createTextNode(st[1]));d.append(pill);
   if(c.present){const b=el('button','btn'+(c.update_available?' primary':''),'Update');b.disabled=!c.update_available||s.job.running||s.playing;
-   b.onclick=async()=>{if(!confirm('Update '+c.label+'? The service is stopped and restarted.'))return;
+   b.onclick=async()=>{if(!confirm('Update '+c.label+'? The service is restarted'+(c.name=='tune'?' (playback through Tune stops for a moment).':'.')))return;
     const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};d.append(b);
    if((c.name=='drup'||c.name=='s2d')&&s.sdk_latest){const rb=el('button','btn','Rebuild');rb.title='Rebuild with '+s.sdk_latest;rb.disabled=s.job.running||s.playing;
     rb.onclick=async()=>{if(!confirm('Rebuild '+c.label+' with the Diretta SDK '+s.sdk_latest+'? It takes several minutes; the service is stopped and restarted.'))return;
@@ -1169,8 +1274,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(401, {"error": "auth required"})
         if path == "/api/status":
             cfg = load_config()
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(COMPONENTS)) as ex:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(COMPONENTS) + 1) as ex:
+                tune_f = ex.submit(tune_status)
                 comps = list(ex.map(lambda n: component_status(n, cfg), COMPONENTS))
+            comps.append(tune_f.result())
             try:
                 _home = pwd.getpwnam(cfg.get("USER_NAME", "")).pw_dir
             except KeyError:
@@ -1250,7 +1357,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(202, {"started": entry["name"]})
         if path.startswith("/api/setup/") or path in ("/api/shutdown", "/api/power", "/api/keep"):
             return self._setup_post(path)
-        m = re.fullmatch(r"/api/update/(drup|s2d|self)", path)
+        m = re.fullmatch(r"/api/update/(drup|s2d|self|tune)", path)
         if not m:
             return self._json(404, {"error": "not found"})
         name = m.group(1)

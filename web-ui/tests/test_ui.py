@@ -90,13 +90,51 @@ class Sdk(unittest.TestCase):
                                cwd=Path(__file__).resolve().parents[2])
             self.assertEqual(r.stdout, f"{t}/DirettaHostSDK_0_160_4")
 
-    def test_update_available(self):
+    def test_sdk_update_available(self):
         av = {"name": "DirettaHostSDK_0_160_4"}
         self.assertTrue(aui.sdk_update_available([], av))
         self.assertTrue(aui.sdk_update_available(["DirettaHostSDK_160", "DirettaHostSDK_160_3"], av))
         self.assertFalse(aui.sdk_update_available(["DirettaHostSDK_160_3", "DirettaHostSDK_0_160_4"], av))
         self.assertFalse(aui.sdk_update_available(["DirettaHostSDK_0_170_0"], av))
         self.assertFalse(aui.sdk_update_available(["DirettaHostSDK_160"], None))
+
+    def test_tune_versions_and_release_pick(self):
+        order = ["0.9.0", "1.0.0-rc9", "1.0.0-rc17", "1.0.0-rc17.1", "1.0.0-rc21", "1.0.0", "1.0.1-rc1"]
+        import random; sh = order[:]; random.Random(3).shuffle(sh)
+        self.assertEqual(sorted(sh, key=aui.tune_key), order)
+        self.assertIsNone(aui.tune_key("latest"))
+        rel = lambda tag, dir_=True, **k: {"tag_name": tag, "assets": [{"name": "tune-server-v1-diretta-linux-x64-glibc2.38.tar.gz"}] if dir_ else [{"name": "x.tar.gz"}], **k}
+        rels = [rel("v1.0.0-rc22", dir_=False), rel("v1.0.0-rc23", draft=True), rel("v1.0.0-rc21"), rel("debloquer-v1"), rel("v1.0.0-rc20")]
+        self.assertEqual(aui.pick_tune_release(rels, True), "1.0.0-rc21")      # newest WITH the Diretta archive
+        self.assertEqual(aui.pick_tune_release(rels, False), "1.0.0-rc22")
+        self.assertIsNone(aui.pick_tune_release("garbage", True))
+        self.assertTrue(aui.tune_update_available("1.0.0-rc20", "1.0.0-rc21"))
+        self.assertFalse(aui.tune_update_available("1.0.0-rc21", "1.0.0-rc21"))
+        self.assertFalse(aui.tune_update_available("1.0.0", "1.0.0-rc22"))     # never "update" a release to its rc
+        self.assertTrue(aui.tune_update_available(None, "1.0.0"))              # unknown installed version
+        self.assertFalse(aui.tune_update_available("1.0.0", None))
+
+    def test_tune_update_replays_the_install_answers(self):
+        with tempfile.TemporaryDirectory() as t:
+            tp = Path(t); (tp / "music").mkdir(); (tp / "self").mkdir(); (tp / "self" / "setup.sh").write_text("#!/bin/bash\n")
+            old = (aui.TUNE_STATE, aui.STATE_DIR, aui.TUNE_UNIT)
+            aui.TUNE_STATE, aui.STATE_DIR, aui.TUNE_UNIT = tp / "tune.env", tp / "state", tp / "no-unit"
+            try:
+                with self.assertRaises(ValueError):
+                    aui.tune_steps({"SELF_DIR": str(tp / "self")})                  # not installed
+                aui.TUNE_STATE.write_text(f"TUNE_VERSION=1.0.0-rc20\nTUNE_DIRETTA=1\nTUNE_PORT=8889\nTUNE_MUSIC_DIR={tp}/music\n")
+                argv = aui.tune_steps({"SELF_DIR": str(tp / "self")})[0][1]
+                self.assertEqual(argv[2:6], ["--cli", "--only", "install-tune-server", "--unattended"])
+                ans = Path(argv[-1]).read_text()
+                for want in ("UA_TUNE_INSTALL=Y", "UA_TUNE_DIRETTA=Y", "UA_TUNE_PORT=8889", f"UA_TUNE_MUSIC_DIR={tp}/music", "UA_TUNE_MUSIC_ACL=Y"):
+                    self.assertIn(want, ans)
+                self.assertEqual(oct(Path(argv[-1]).stat().st_mode & 0o777), "0o600")
+                self.assertEqual(aui.plan_steps("tune", {"SELF_DIR": str(tp / "self")})[0][1][-1], argv[-1])
+                aui.TUNE_STATE.write_text("TUNE_VERSION=1.0.0\nTUNE_DIRETTA=0\nTUNE_MUSIC_DIR=/etc/../x y\n")   # odd state is ignored
+                ans = Path(aui.tune_steps({"SELF_DIR": str(tp / "self")})[0][1][-1]).read_text()
+                self.assertIn("UA_TUNE_DIRETTA=N", ans); self.assertNotIn("MUSIC_DIR", ans)
+            finally:
+                aui.TUNE_STATE, aui.STATE_DIR, aui.TUNE_UNIT = old
 
     def test_rebuild_forces_the_newest_sdk(self):
         with tempfile.TemporaryDirectory() as t:
@@ -354,7 +392,7 @@ class Http(unittest.TestCase):
         c, body, _ = self.req("/api/status", headers={"Cookie": cookie})
         self.assertEqual(c, 200)
         names = [x["name"] for x in json.loads(body)["components"]]
-        self.assertEqual(names, ["drup", "s2d", "self"])
+        self.assertEqual(names, ["drup", "s2d", "self", "tune"])
         # Bearer works for scripts
         self.assertEqual(self.req("/api/status", headers={"Authorization": "Bearer s3cret"})[0], 200)
         # update of a component that is not installed -> 400, never starts a job

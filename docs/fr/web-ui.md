@@ -5,7 +5,7 @@
 Une page de navigateur optionnelle, accessible sur votre réseau local, avec deux écrans :
 
 - **Setup** — exécute cet assistant depuis le navigateur (plus besoin de terminal après la première commande).
-- **Updates** — indique si **DirettaRendererUPnP**, **slim2Diretta** et **ce dépôt** ont une nouvelle version, et applique la mise à jour.
+- **Updates** — indique si **DirettaRendererUPnP**, **slim2Diretta**, **Tune Server** et **ce dépôt** ont une nouvelle version, et applique la mise à jour.
 
 ## Démarrage
 
@@ -41,7 +41,7 @@ Le module `14-install-tune-server` (proposé dans l'assistant, **N** par défaut
 - **Version Diretta** (par défaut *oui*, x86_64, glibc ≥ 2.38 — toutes les Fedora prises en charge) : Tune Server compilé avec la sortie Diretta, pour jouer vers une cible Diretta. Elle embarque son propre SDK : le **SDK Diretta Host n'est pas nécessaire** pour elle (ce SDK ne sert qu'à DirettaRendererUPnP / slim2Diretta).
 - Installés par l'installateur de Tune : `/opt/tune`, données dans `/var/lib/tune`, réglages dans `/etc/default/tune-server`, utilisateur système `tune`, `tune-server.service` et (version Diretta) un drop-in séparé accordant uniquement `CAP_NET_RAW`. L'interface web est sur le port **8888**.
 - Un dossier de musique sous `/home` est fermé aux autres comptes sous Fedora ; le module propose de donner au compte `tune` un accès en lecture à ce seul dossier (`setfacl`).
-- **Mise à jour de la version Diretta :** relancez le module (`sudo ./setup.sh --only install-tune-server`). N'utilisez **pas** le programme de mise à jour intégré à Tune pour elle : il installerait la version sans Diretta.
+- **Mise à jour de la version Diretta :** l'onglet **Updates** liste *Tune Server* avec la version installée et la dernière publiée (la plus récente qui contient réellement la version Diretta). **Update** relance ce module avec les mêmes choix qu'à la première installation (version, port, dossier de musique) ; le service redémarre, et le bouton est refusé tant qu'un flux audio est actif. Le module enregistre la version installée dans `/var/lib/audiophile-setup/tune.env` ; un Tune Server installé autrement affiche *Version unknown* et peut quand même être réinstallé en dernière version. Depuis un terminal : `sudo ./setup.sh --only install-tune-server`. N'utilisez **pas** le programme de mise à jour intégré à Tune pour la version Diretta : il installerait la version sans Diretta.
 - Confiance : l'installateur est récupéré en HTTPS sur l'hôte de téléchargement de Tune et exécuté en root, exactement comme l'indique la page de téléchargement de Tune ; son SHA-256 est journalisé. Le fichier signé `SHA256SUMS` qu'il vérifie ensuite couvre l'archive du programme.
 
 ## Redémarrer et éteindre
@@ -89,4 +89,4 @@ Le journal de la tâche affiché dans la page se trouve aussi dans `/var/lib/aud
 
 ## Feuille de route (non implémenté)
 
-Vérification des mises à jour de Tune Server dans l'onglet Updates ; un mode non interactif pour les installations de DRUP / slim2Diretta (pour que le *formulaire avancé* n'ait plus à relayer de questions).
+Un mode non interactif pour les installations de DRUP / slim2Diretta (pour que le *formulaire avancé* n'ait plus à relayer de questions).
