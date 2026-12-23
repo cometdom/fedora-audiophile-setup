@@ -449,6 +449,35 @@ EOF
     log_info "Wrote ${canonical_file} (MAC=${mac}, Name=eth-diretta, MTUBytes=${mtu}, offloads off). Applied by systemd-udevd at next boot (after 'sudo dracut -f' to refresh initramfs). Works under NetworkManager and systemd-networkd."
 }
 
+# diretta_sdk_key <dir-name> — a fixed-width sortable key for a DirettaHostSDK_*
+# directory name, or return 1 if it is not one.
+#
+# `sort -V` ranks the newer three-number scheme (DirettaHostSDK_0_160_4) BELOW
+# the older ones (DirettaHostSDK_149, _160, _160_3) because of the leading 0, so
+# `sort -V | tail -1` kept picking an old SDK after an update. A leading 0 on a
+# 3+-part name is therefore dropped: 0_160_4 → 160.4, 160_3 → 160.3, 160 → 160.0.
+diretta_sdk_key() {
+    local rest="${1#DirettaHostSDK_}"
+    [[ "$rest" != "$1" && "$rest" =~ ^[0-9]+(_[0-9]+)*$ ]] || return 1
+    local -a n
+    IFS=_ read -ra n <<< "$rest"
+    if (( ${#n[@]} >= 3 )) && (( 10#${n[0]} == 0 )); then n=("${n[@]:1}"); fi
+    printf '%06d.%06d.%06d' "$((10#${n[0]:-0}))" "$((10#${n[1]:-0}))" "$((10#${n[2]:-0}))"
+}
+
+# latest_diretta_sdk_dir <home> — the newest DirettaHostSDK_* directory in <home>
+# by the key above (prints nothing if there is none).
+latest_diretta_sdk_dir() {
+    local home="$1" d key best="" bestkey=""
+    for d in "$home"/DirettaHostSDK_*/; do
+        [[ -d "$d" ]] || continue
+        d="${d%/}"
+        key=$(diretta_sdk_key "$(basename "$d")") || continue
+        if [[ -z "$bestkey" || "$key" > "$bestkey" ]]; then best="$d"; bestkey="$key"; fi
+    done
+    printf '%s' "$best"
+}
+
 # resolve_diretta_gcc16_variant <make|cmake> <source_dir> <sdk_dir>
 #
 # Diretta SDK v149+ ships each arch variant built with BOTH GCC15 (proven,

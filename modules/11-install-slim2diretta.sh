@@ -56,8 +56,7 @@ log_info "slim2Diretta will be built as user '${_s2d_user}' (home: ${_s2d_home})
 
 # --- 2. Find the Diretta SDK ---------------------------------------------
 
-_s2d_sdk=$(find "$_s2d_home" -maxdepth 1 -type d -name 'DirettaHostSDK_*' 2>/dev/null \
-    | sort -V | tail -1)
+_s2d_sdk=$(latest_diretta_sdk_dir "$_s2d_home")
 if [[ -z "$_s2d_sdk" ]]; then
     log_error "Diretta SDK not found under ${_s2d_home}/DirettaHostSDK_*"
     log_error "Download manually from https://www.diretta.link/hostsdk.html (licence: personal use only),"
@@ -208,11 +207,13 @@ if [[ "$_s2d_run_install" -eq 1 ]]; then
     # install (see resolve_diretta_gcc16_variant in lib/common.sh). Off by
     # default, only offered when a matching .a actually exists for this
     # CPU/SDK.
-    _s2d_arch_prefix=""
+    # Force the SDK chosen above: the upstream install.sh/Makefile pick theirs with
+    # `sort -V | tail -1`, which mis-ranks the DirettaHostSDK_0_* naming.
+    _s2d_arch_prefix="DIRETTA_SDK_PATH='${_s2d_sdk}' "
     if ask_yes_no "Try the GCC16-built Diretta SDK variant (reported to improve sound quality, experimental)?" N S2D_SDK_GCC16; then
         _s2d_gcc16_variant="$(resolve_diretta_gcc16_variant cmake "$_s2d_dir" "$_s2d_sdk")"
         if [[ -n "$_s2d_gcc16_variant" ]]; then
-            _s2d_arch_prefix="ARCH_NAME=${_s2d_gcc16_variant} "
+            _s2d_arch_prefix+="ARCH_NAME=${_s2d_gcc16_variant} "
             log_info "Will pass ARCH_NAME=${_s2d_gcc16_variant} to ./install.sh."
         else
             log_warn "No GCC16 SDK variant available for this CPU/SDK — staying on the default GCC15 build."

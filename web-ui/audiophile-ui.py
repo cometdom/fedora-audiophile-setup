@@ -230,11 +230,38 @@ def safe_sdk_members(names) -> bool:
     return True
 
 
+_SDK_DIR = re.compile(r"^DirettaHostSDK_(\d+(?:_\d+)*)$")
+
+
+def sdk_key(name: str):
+    """Comparable version of a DirettaHostSDK_* name. Mirrors diretta_sdk_key()
+    in lib/common.sh: a leading 0 on a 3+-part name is dropped, so the newer
+    scheme (0_160_4 -> 160.4) outranks the old ones (160_3 -> 160.3, 160 -> 160.0).
+    `sort -V` gets this wrong, which is why neither is used here."""
+    m = _SDK_DIR.match(name or "")
+    if not m:
+        return None
+    n = [int(x) for x in m.group(1).split("_")]
+    if len(n) >= 3 and n[0] == 0:
+        n = n[1:]
+    return tuple((n + [0, 0, 0])[:3])
+
+
 def sdk_installed(home: str) -> list[str]:
+    """Installed SDK directories, oldest first (by sdk_key)."""
     try:
-        return sorted(p.name for p in Path(home).glob("DirettaHostSDK_*") if p.is_dir())
+        names = [p.name for p in Path(home).glob("DirettaHostSDK_*") if p.is_dir() and sdk_key(p.name)]
     except OSError:
         return []
+    return sorted(names, key=sdk_key)
+
+
+def sdk_update_available(installed: list[str], available: dict | None) -> bool:
+    if not available:
+        return False
+    if not installed:
+        return True
+    return (sdk_key(available.get("name", "")) or (0, 0, 0)) > sdk_key(installed[-1])
 
 
 def alsa_running(proc_root: str = "/proc/asound") -> bool:
@@ -644,6 +671,10 @@ def plan_steps(name: str, cfg: dict):
     as_user = lambda script: ["runuser", "-u", user, "--", "bash", "-lc", script]
     pull_cmd = f"cd {q(directory)} && git fetch --tags --prune && git pull --ff-only"
     prefix = f"{env} " if env else ""
+    if name in ("drup", "s2d"):
+        sdk = sdk_installed(pwd.getpwnam(user).pw_dir)
+        if sdk:     # upstream picks its SDK with `sort -V`, which mis-ranks the 0_* naming
+            prefix = f"DIRETTA_SDK_PATH={q(str(Path(pwd.getpwnam(user).pw_dir) / sdk[-1]))} " + prefix
     steps = [("git pull", as_user(pull_cmd))]
     if name == "drup":
         steps += [
@@ -836,6 +867,7 @@ h2.sec{font-size:.78rem;letter-spacing:.09em;text-transform:uppercase;color:var(
    </div>
    <p id="sdk-offline" class="small muted" hidden style="margin:.7rem 0 0">Diretta's download list could not be reached. Check the network, or copy the SDK to your home folder yourself.</p>
    <div class="term" id="sdk-log" hidden style="min-height:3rem;max-height:9rem"></div>
+   <p id="sdk-note" class="small" hidden style="margin:.7rem 0 0;color:var(--accent)">New SDK installed. DirettaRendererUPnP and slim2Diretta only use it once rebuilt: open <b>Updates</b> and press <b>Rebuild</b> on each.</p>
   </div>
  <div id="setup-start">
   <div class="card hero">
@@ -948,17 +980,19 @@ $('start').onclick=async()=>{$('serr').textContent='';const mode=document.queryS
 
 /* ---------- Diretta SDK ---------- */
 async function loadSdk(){let s;try{s=await(await api('/api/sdk')).json()}catch(e){return}
- const inst=s.installed||[],av=s.available,have=!!av&&inst.some(n=>n.startsWith(av.name));
- $('sdk-pill').className='pill '+(inst.length?'ok':'idle');$('sdk-pilltxt').textContent=inst.length?'Found: '+inst[inst.length-1]:'Not installed';
- $('sdk-terms').href=s.terms_url;$('sdk-ask').hidden=!av||have;$('sdk-offline').hidden=!!av||inst.length>0;
- if(av)$('sdk-info').textContent=(inst.length?'A newer ':'')+'SDK is available: '+av.name+' — preview channel ('+s.source+'), may be unstable.';
+ const inst=s.installed||[],av=s.available,upd=!!s.update_available;
+ $('sdk-pill').className='pill '+(!inst.length?'idle':upd?'run':'ok');
+ $('sdk-pilltxt').textContent=!inst.length?'Not installed':upd?'Update available':'Up to date · '+s.latest;
+ $('sdk-terms').href=s.terms_url;$('sdk-ask').hidden=!av||(inst.length>0&&!upd);$('sdk-offline').hidden=!!av||inst.length>0;
+ $('sdk-go').textContent=inst.length?'Update the SDK':'Download the SDK';
+ if(av)$('sdk-info').textContent=inst.length?('Installed: '+s.latest+'. Newer: '+av.name+' — preview channel ('+s.source+'), may be unstable.'):('Available: '+av.name+' — preview channel ('+s.source+'), may be unstable.');
  syncSdk()}
 function syncSdk(){$('sdk-go').disabled=!$('sdk-ok').checked||sdkBusy;$('sdk-go').title=sdkBusy?'Not while the setup is running':''}
 $('sdk-ok').onchange=syncSdk;
 $('sdk-go').onclick=async()=>{const r=await post('/api/sdk/download',{accept:$('sdk-ok').checked});if(!r.ok){alert((await r.json()).error);return}
  $('sdk-go').disabled=true;pollSdk()};
 async function pollSdk(){const j=await(await api('/api/job')).json();$('sdk-log').hidden=false;$('sdk-log').textContent=(j.log||'').slice(-1500);
- if(j.running)setTimeout(pollSdk,1500);else{$('sdk-ok').checked=false;loadSdk()}}
+ if(j.running)setTimeout(pollSdk,1500);else{$('sdk-ok').checked=false;$('sdk-note').hidden=!/Extracted/.test(j.log||'');loadSdk()}}
 
 /* ---------- Setup: run view ---------- */
 let partial='',total=0,cur=0,curName='',nLines=0;
@@ -1022,7 +1056,10 @@ async function refreshUpd(){
   const pill=el('span','pill '+st[0]);pill.append(el('span','dot'),document.createTextNode(st[1]));d.append(pill);
   if(c.present){const b=el('button','btn'+(c.update_available?' primary':''),'Update');b.disabled=!c.update_available||s.job.running||s.playing;
    b.onclick=async()=>{if(!confirm('Update '+c.label+'? The service is stopped and restarted.'))return;
-    const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};d.append(b)}
+    const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};d.append(b);
+   if((c.name=='drup'||c.name=='s2d')&&s.sdk_latest){const rb=el('button','btn','Rebuild');rb.title='Rebuild with '+s.sdk_latest;rb.disabled=s.job.running||s.playing;
+    rb.onclick=async()=>{if(!confirm('Rebuild '+c.label+' with the Diretta SDK '+s.sdk_latest+'? It takes several minutes; the service is stopped and restarted.'))return;
+     const r=await post('/api/update/'+c.name);if(!r.ok)alert((await r.json()).error);refreshUpd()};d.append(rb)}}
   L.append(d)}
  const j=await(await api('/api/job')).json();$('log').textContent=j.log||'—';
  if(s.job.running&&!$('upd').hidden)setTimeout(refreshUpd,2000)}
@@ -1102,8 +1139,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             cfg = load_config()
             with concurrent.futures.ThreadPoolExecutor(max_workers=len(COMPONENTS)) as ex:
                 comps = list(ex.map(lambda n: component_status(n, cfg), COMPONENTS))
+            try:
+                _home = pwd.getpwnam(cfg.get("USER_NAME", "")).pw_dir
+            except KeyError:
+                _home = ""
+            _sdk = sdk_installed(_home) if _home else []
             return self._json(200, {
-                "components": comps, "playing": alsa_running(),
+                "components": comps, "playing": alsa_running(), "sdk_latest": _sdk[-1] if _sdk else None,
                 "job": {"running": JOB.running or SETUP.running, "component": JOB.component, "rc": JOB.rc}})
         if path == "/api/catalog":
             try:
@@ -1117,7 +1159,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 home = pwd.getpwnam(cfg.get("USER_NAME", "")).pw_dir
             except KeyError:
                 home = ""
-            return self._json(200, {"installed": sdk_installed(home) if home else [], "available": sdk_remote(),
+            inst = sdk_installed(home) if home else []
+            avail = sdk_remote()
+            return self._json(200, {"installed": inst, "latest": inst[-1] if inst else None, "available": avail,
+                                    "update_available": sdk_update_available(inst, avail),
                                     "terms_url": SDK_TERMS_URL, "source": SDK_BASE})
         if path == "/api/setup/status":
             return self._json(200, SETUP.status())

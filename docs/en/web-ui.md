@@ -26,6 +26,8 @@ DirettaRendererUPnP and slim2Diretta are built against the **Diretta Host SDK**,
 - Only the advertised shape of the list is trusted (`DirettaHostSDK_<n>_<n>_<n>.tar.zst` under the Diretta host); the archive is extracted as your unprivileged user, and refused if any member escapes a `DirettaHostSDK_*` top directory.
 - This is Diretta's **preview** channel: it may be unstable, and commercial hardware needs a paid licence — read their terms.
 
+**Updating the SDK.** When Diretta publishes a newer SDK than the newest one in your home folder, the card shows *Update available* and the button becomes *Update the SDK*. Old and new naming schemes (`DirettaHostSDK_160_3`, `DirettaHostSDK_0_160_4`) are compared by their real version numbers. The new SDK is unpacked next to the old ones (nothing is deleted). It only takes effect for DirettaRendererUPnP / slim2Diretta once rebuilt: press **Rebuild** on their line in the Updates tab. Rebuilds, and modules 10/11 of the wizard, now pass the newest SDK explicitly (`DIRETTA_SDK_PATH`), because a plain `sort -V` ranks `0_160_4` *below* `149` and would keep building against an old SDK.
+
 If the list is unreachable (offline), the card says so; copy the SDK into your home folder yourself, as before (`tar --zstd -xf DirettaHostSDK_*.tar.zst`).
 
 ## Tune Server (free edition, with Diretta)

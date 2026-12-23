@@ -59,6 +59,60 @@ class Sdk(unittest.TestCase):
         "junk", {"name": 5},
     ]
 
+    # names seen in a real developer home: old two-number scheme + the newer 0_* scheme
+    REAL = ["DirettaHostSDK_148", "DirettaHostSDK_149", "DirettaHostSDK_150", "DirettaHostSDK_155", "DirettaHostSDK_157",
+            "DirettaHostSDK_158", "DirettaHostSDK_160", "DirettaHostSDK_160_3", "DirettaHostSDK_0_160_4", "DirettaHostSDK_0_170_0"]
+
+    def test_sdk_key_orders_both_naming_schemes(self):
+        import random
+        names = self.REAL[:]; random.Random(7).shuffle(names)
+        self.assertEqual(sorted(names, key=aui.sdk_key), self.REAL)
+        self.assertGreater(aui.sdk_key("DirettaHostSDK_0_160_4"), aui.sdk_key("DirettaHostSDK_160_3"))
+        self.assertIsNone(aui.sdk_key("DirettaHostSDK_")); self.assertIsNone(aui.sdk_key("DirettaHostSDK_x"))
+        self.assertIsNone(aui.sdk_key("Other_160"))
+        # the reason this exists: plain version sort ranks the 0_* scheme BELOW the old ones
+        vsorted = subprocess.run(["sort", "-V"], input="\n".join(self.REAL), capture_output=True, text=True).stdout.split()
+        self.assertNotEqual(vsorted[-1], "DirettaHostSDK_0_170_0")
+
+    def test_bash_and_python_agree(self):
+        script = 'source lib/common.sh; for n in "$@"; do printf "%s %s\\n" "$(diretta_sdk_key "$n")" "$n"; done'
+        out = subprocess.run(["bash", "-c", script, "_"] + self.REAL, capture_output=True, text=True, cwd=Path(__file__).resolve().parents[2]).stdout
+        bash_order = [l.split()[1] for l in sorted(out.strip().splitlines())]
+        self.assertEqual(bash_order, sorted(self.REAL, key=aui.sdk_key))
+
+    def test_latest_dir_helpers_pick_the_newest(self):
+        with tempfile.TemporaryDirectory() as t:
+            for n in self.REAL[:9]:
+                Path(t, n).mkdir()
+            Path(t, "DirettaHostSDK_0_999_9.tar.zst").write_text("archive, not a dir")
+            self.assertEqual(aui.sdk_installed(t)[-1], "DirettaHostSDK_0_160_4")
+            r = subprocess.run(["bash", "-c", f'source lib/common.sh; latest_diretta_sdk_dir "{t}"'], capture_output=True, text=True,
+                               cwd=Path(__file__).resolve().parents[2])
+            self.assertEqual(r.stdout, f"{t}/DirettaHostSDK_0_160_4")
+
+    def test_update_available(self):
+        av = {"name": "DirettaHostSDK_0_160_4"}
+        self.assertTrue(aui.sdk_update_available([], av))
+        self.assertTrue(aui.sdk_update_available(["DirettaHostSDK_160", "DirettaHostSDK_160_3"], av))
+        self.assertFalse(aui.sdk_update_available(["DirettaHostSDK_160_3", "DirettaHostSDK_0_160_4"], av))
+        self.assertFalse(aui.sdk_update_available(["DirettaHostSDK_0_170_0"], av))
+        self.assertFalse(aui.sdk_update_available(["DirettaHostSDK_160"], None))
+
+    def test_rebuild_forces_the_newest_sdk(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t); (home / "DirettaRendererUPnP" / ".git").mkdir(parents=True)
+            for n in ("DirettaHostSDK_160_3", "DirettaHostSDK_0_160_4"):
+                (home / n).mkdir()
+            old = aui.pwd
+            aui.pwd = types.SimpleNamespace(getpwnam=lambda u: types.SimpleNamespace(pw_dir=str(home), pw_uid=os.getuid(), pw_gid=os.getgid()))
+            try:
+                cfg = {"USER_NAME": "u", "DRUP_DIR": str(home / "DirettaRendererUPnP"), "DRUP_BUILD_ENV": "LLVM=1"}
+                steps = aui.plan_steps("drup", cfg)
+                build = [argv for desc, argv in steps if desc == "build"][0][-1]
+                self.assertIn(f"DIRETTA_SDK_PATH='{home}/DirettaHostSDK_0_160_4' LLVM=1 ./install.sh --build", build)
+            finally:
+                aui.pwd = old
+
     def test_pick_sdk_newest_valid_only(self):
         e = aui.pick_sdk(self.INDEX, "https://h.example/")
         self.assertEqual(e["name"], "DirettaHostSDK_0_160_4")
