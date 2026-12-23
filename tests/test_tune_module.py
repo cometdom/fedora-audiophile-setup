@@ -33,6 +33,19 @@ case "$url" in
   *) exit 22;;
 esac''')
         (self.d / "music").mkdir()
+        (self.d / "fstab").write_text("UUID=abc / ext4 defaults 0 1\n")
+        self.stub("smbclient", r"""echo "smbclient $*" >> "$STUB_LOG"
+if [ "$FAKE_SMB_FAIL" = 1 ]; then echo "session setup failed: NT_STATUS_LOGON_FAILURE"; exit 1; fi
+printf 'Disk|Music|\nDisk|Films Series|\nDisk|IPC$|\nIPC|IPC$|\n'""")
+        self.stub("mount", r"""echo "mount $*" >> "$STUB_LOG"
+if [ "$FAKE_MOUNT_FAIL" = 1 ]; then echo "mount error(13): Permission denied" >&2; exit 32; fi
+if [ "$FAKE_NEEDS_VERS" = 1 ]; then case "$*" in *vers=*) ;; *) echo "mount error(95): Operation not supported" >&2; exit 32;; esac; fi
+exit 0""")
+        self.stub("umount", 'echo "umount $*" >> "$STUB_LOG"')
+        self.stub("mountpoint", "exit 1")
+        self.stub("systemctl", 'echo "systemctl $*" >> "$STUB_LOG"')
+        self.stub("systemd-escape", 'echo "mnt-music.automount"')
+        self.stub("runuser", 'echo "runuser $*" >> "$STUB_LOG"')
 
     def tearDown(self):
         self.t.cleanup()
@@ -43,7 +56,8 @@ esac''')
     def run_module(self, ua=None, dry=False, script=FAKE_INSTALLER, rc="0", api=API, extra_env=None):
         env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.d), "STUB_LOG": str(self.log),
                "FAKE_API": api, "FAKE_SCRIPT": script, "FAKE_RC": rc, "UA_TUNE_INSTALL": "Y",
-               "TUNE_STATE_FILE": str(self.d / "state" / "tune.env")}
+               "TUNE_STATE_FILE": str(self.d / "state" / "tune.env"),
+               "TUNE_FSTAB": str(self.d / "fstab"), "TUNE_SMB_CRED": str(self.d / "tune-smb.cred"), "TUNE_MNT_ROOT": str(self.d / "mnt")}
         env.update({f"UA_{k}": v for k, v in (ua or {}).items()}); env.update(extra_env or {})
         cmd = f'set -euo pipefail; SCRIPT_DIR={ROOT}; UNATTENDED=1; DRY_RUN={1 if dry else 0}; ' \
               f'source {ROOT}/lib/common.sh; LOG_FILE=/dev/null; source {ROOT}/modules/14-install-tune-server.sh'
@@ -73,6 +87,60 @@ esac''')
         r, log = self.run_module()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("samba-client", log); self.assertIn("cifs-utils", log)   # only the missing one
+
+    SMB = {"TUNE_SMB": "Y", "TUNE_SMB_HOST": "nas", "TUNE_SMB_USER": "bob", "TUNE_SMB_SHARE": "Music"}
+
+    def test_smb_off_by_default_touches_nothing(self):
+        r, log = self.run_module()
+        self.assertEqual(r.returncode, 0)
+        self.assertNotIn("smbclient", log); self.assertNotIn("mount ", log)
+        self.assertEqual((self.d / "fstab").read_text(), "UUID=abc / ext4 defaults 0 1\n")
+
+    def test_smb_share_is_mounted_and_made_permanent(self):
+        (self.d / "mnt").mkdir()
+        r, log = self.run_module(self.SMB, extra_env={"UA_TUNE_SMB_PASSWORD": "p@ss,w0rd"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("smbclient -L //nas -U bob -g", log)
+        self.assertNotIn("p@ss", log); self.assertNotIn("p@ss", r.stdout + r.stderr)          # secret never on a command line or in a log
+        cred = self.d / "tune-smb.cred"
+        self.assertEqual(cred.read_text(), "username=bob\npassword=p@ss,w0rd\n")
+        self.assertEqual(oct(cred.stat().st_mode & 0o777), "0o600")
+        self.assertIn(f"mount -t cifs //nas/Music {self.d}/mnt/music -o credentials={cred},ro,uid=tune,gid=tune", log)
+        fstab = (self.d / "fstab").read_text()
+        self.assertIn("UUID=abc / ext4 defaults 0 1", fstab)
+        line = [l for l in fstab.splitlines() if "tune-smb" in l][0]
+        for want in ("//nas/Music", f"{self.d}/mnt/music cifs", "ro,", "nofail", "_netdev", "x-systemd.automount", f"credentials={cred}"):
+            self.assertIn(want, line)
+        self.assertNotIn("p@ss", fstab)
+        state = (self.d / "state" / "tune.env").read_text()
+        self.assertIn("TUNE_SMB_HOST=nas", state); self.assertIn(f"TUNE_SMB_MOUNT={self.d}/mnt/music", state)
+        # re-run: the entry is replaced, not duplicated
+        r, log = self.run_module(self.SMB, extra_env={"UA_TUNE_SMB_PASSWORD": "x"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(sum("tune-smb" in l for l in (self.d / "fstab").read_text().splitlines()), 1)
+
+    def test_smb_guest_and_share_with_space_and_old_server(self):
+        (self.d / "mnt").mkdir()
+        r, log = self.run_module({"TUNE_SMB": "Y", "TUNE_SMB_HOST": "192.168.1.20", "TUNE_SMB_SHARE": "Films Series"},
+                                 extra_env={"FAKE_NEEDS_VERS": "1"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("smbclient -L //192.168.1.20 -N -g", log)
+        self.assertFalse((self.d / "tune-smb.cred").exists())
+        line = [l for l in (self.d / "fstab").read_text().splitlines() if "tune-smb" in l][0]
+        self.assertIn(r"//192.168.1.20/Films\040Series", line); self.assertIn("guest,", line); self.assertIn("vers=3.0", line)
+
+    def test_smb_failures_are_explained_and_leave_no_trace(self):
+        (self.d / "mnt").mkdir()
+        r, _ = self.run_module(self.SMB, extra_env={"FAKE_SMB_FAIL": "1", "UA_TUNE_SMB_PASSWORD": "bad"})
+        self.assertNotEqual(r.returncode, 0); self.assertIn("refused the user name or password", r.stdout + r.stderr)
+        r, _ = self.run_module(self.SMB, extra_env={"FAKE_MOUNT_FAIL": "1", "UA_TUNE_SMB_PASSWORD": "bad"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((self.d / "tune-smb.cred").exists())                                  # no credentials left behind
+        self.assertEqual((self.d / "fstab").read_text(), "UUID=abc / ext4 defaults 0 1\n")
+        for bad in ({"TUNE_SMB_HOST": "nas;rm"}, {"TUNE_SMB_SHARE": "../etc"}, {"TUNE_SMB_MOUNT": "/etc/x"}):
+            r, _ = self.run_module({**self.SMB, **bad}, extra_env={"UA_TUNE_SMB_PASSWORD": "x"})
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertEqual((self.d / "fstab").read_text(), "UUID=abc / ext4 defaults 0 1\n")
 
     def test_latest_published_and_args_passed(self):
         r, log = self.run_module({"TUNE_PORT": "8889", "TUNE_MUSIC_DIR": str(self.d / "music")})

@@ -18,6 +18,13 @@
 # Prerequisites added here: samba-client and cifs-utils (SMB access to network
 # music shares), each installed only if missing.
 #
+# Network music (NAS): Tune's service runs under the unprivileged `tune`
+# account (and the official unit sets NoNewPrivileges), so it cannot mount
+# network shares itself. The module offers to do it ONCE, as root: it lists
+# the NAS's shares, tests the login, then writes a read-only /etc/fstab entry
+# (systemd automount, nofail — a switched-off NAS never blocks boot) and a
+# 0600 credentials file. Tune is then pointed at the local mount point.
+#
 # Premium options are unlocked inside Tune Server itself; nothing about
 # licences or payment lives in this repository.
 #
@@ -129,6 +136,7 @@ if [[ -n "$_ts_music" ]]; then _ts_args+=(--music-dir "$_ts_music"); fi
 
 if [[ "${DRY_RUN:-0}" -eq 1 ]]; then
     log_info "DRY-RUN: would download ${_TS_BASE}/${_ts_version}/install-tune-server.sh and run: bash install-tune-server.sh ${_ts_args[*]}"
+    log_info "DRY-RUN: would also offer to mount a network (SMB) music share read-only under ${TUNE_MNT_ROOT:-/mnt}/ (UA_TUNE_SMB=Y)."
     return 0 2>/dev/null || exit 0
 fi
 
@@ -179,6 +187,148 @@ if install -d -m 0755 "$(dirname "$_ts_state")" 2>/dev/null \
     chmod 0644 "$_ts_state"
 else
     log_warn "Could not record the installed Tune version in ${_ts_state} (the Updates page will not know it)."
+fi
+
+# --- Network music share (NAS), optional ----------------------------------------
+
+_TS_FSTAB="${TUNE_FSTAB:-/etc/fstab}"
+_TS_CRED="${TUNE_SMB_CRED:-/etc/tune-smb.cred}"
+_TS_MNT_ROOT="${TUNE_MNT_ROOT:-/mnt}"
+_TS_FSTAB_TAG="# audiophile-setup tune-smb"
+_ts_smb_err=""
+
+# Sets _ts_smb_shares to the disk shares of a server, one per line (admin shares
+# NAME$ hidden). Not meant for $(...): _ts_smb_err must survive the call.
+_ts_smb_shares=""
+_ts_smb_list() {
+    local host="$1" user="$2" pw="$3" out
+    _ts_smb_shares=""
+    if [[ -n "$user" ]]; then
+        out=$(PASSWD="$pw" timeout 20 smbclient -L "//${host}" -U "$user" -g 2>&1) || { _ts_smb_err="$out"; return 1; }
+    else
+        out=$(timeout 20 smbclient -L "//${host}" -N -g 2>&1) || { _ts_smb_err="$out"; return 1; }
+    fi
+    _ts_smb_shares=$(awk -F'|' '$1=="Disk" && $2 !~ /\$$/ {print $2}' <<<"$out")
+}
+
+# Plain-language reason for a failed smbclient / mount.cifs message.
+_ts_smb_hint() {
+    case "$1" in
+        *LOGON_FAILURE*|*"error(13)"*|*ACCESS_DENIED*|*"Permission denied"*) echo "The NAS refused the user name or password." ;;
+        *"error(112)"*|*"error(113)"*|*"error(110)"*|*"error(115)"*|*"error(2)"*|*"Connection refused"*|*"not resolve"*|*UNSUCCESSFUL*|*"Connection to"*) echo "The NAS could not be reached: check its name or IP address and that it is switched on." ;;
+        *"error(95)"*|*"error(22)"*|*NEGOTIATE*|*"protocol"*) echo "The NAS and this PC do not agree on an SMB version." ;;
+        *) echo "$(printf '%s' "$1" | tail -1)" ;;
+    esac
+}
+
+# Try the mount directly (read-only), negotiating then falling back to explicit
+# SMB versions. Sets _ts_smb_vers to the working "vers=" option (maybe empty).
+_ts_smb_vers=""
+_ts_smb_try_mount() {
+    local host="$1" share="$2" user="$3" mp="$4" v out base
+    base="ro,uid=tune,gid=tune,file_mode=0444,dir_mode=0555"
+    if [[ -n "$user" ]]; then base="credentials=${_TS_CRED},${base}"; else base="guest,${base}"; fi
+    _ts_smb_err=""
+    for v in "" "vers=3.0" "vers=2.1" "vers=2.0"; do
+        if out=$(mount -t cifs "//${host}/${share}" "$mp" -o "${base}${v:+,${v}}" 2>&1); then
+            umount "$mp" >/dev/null 2>&1 || true
+            _ts_smb_vers="$v"
+            return 0
+        fi
+        [[ -n "$_ts_smb_err" ]] || _ts_smb_err="$out"
+    done
+    return 1
+}
+
+_ts_smb_secret() {
+    local pw="${UA_TUNE_SMB_PASSWORD:-}"
+    if [[ -z "$pw" && "${UNATTENDED:-0}" -ne 1 ]]; then
+        read -r -s -p "Password of that NAS account (not shown):" pw || true
+        echo >&2
+    fi
+    printf '%s' "$pw"
+}
+
+_ts_configure_smb() {
+    local attempts=3 host user pw share mp listing n pick i
+    if [[ "${UNATTENDED:-0}" -eq 1 ]]; then attempts=1; fi
+    has_package samba-client || run_cmd dnf -y install samba-client
+    has_package cifs-utils || run_cmd dnf -y install cifs-utils
+
+    while (( attempts-- > 0 )); do
+        host=$(resolve_input TUNE_SMB_HOST "NAS name or IP address (e.g. nas or 192.168.1.20):" "")
+        if [[ ! "$host" =~ ^[A-Za-z0-9._-]+$ ]]; then log_warn "Invalid NAS name '${host}'."; continue; fi
+        user=$(resolve_input TUNE_SMB_USER "NAS user name (empty = guest access, no password):" "")
+        if [[ -n "$user" && ! "$user" =~ ^[A-Za-z0-9._@\\-]+$ ]]; then log_warn "Invalid user name."; continue; fi
+        pw=""
+        if [[ -n "$user" ]]; then pw=$(_ts_smb_secret); fi
+
+        log_info "Looking for shares on ${host}…"
+        if ! _ts_smb_list "$host" "$user" "$pw"; then
+            log_warn "$(_ts_smb_hint "$_ts_smb_err")"
+            continue
+        fi
+        listing="$_ts_smb_shares"
+        share=""
+        if [[ -n "$listing" ]]; then
+            n=0
+            while IFS= read -r i; do n=$((n+1)); echo "  ${n}) ${i}" >&2; done <<<"$listing"
+            pick=$(resolve_input TUNE_SMB_SHARE "Which share holds your music? (number or name):" "")
+            if [[ "$pick" =~ ^[0-9]+$ ]]; then share=$(sed -n "${pick}p" <<<"$listing"); else share="$pick"; fi
+        else
+            share=$(resolve_input TUNE_SMB_SHARE "Share name:" "")
+        fi
+        if [[ ! "$share" =~ ^[A-Za-z0-9._\ -]+$ || "$share" == " "* ]]; then log_warn "Invalid share name '${share}'."; continue; fi
+
+        mp=$(resolve_input TUNE_SMB_MOUNT "Local folder to mount it on [${_TS_MNT_ROOT}/music]:" "")
+        mp="${mp:-${_TS_MNT_ROOT}/music}"
+        if [[ ! "$mp" =~ ^${_TS_MNT_ROOT}/[A-Za-z0-9._-]+$ ]]; then log_warn "The mount folder must be directly under ${_TS_MNT_ROOT}/."; continue; fi
+
+        # Stop a previous automount of this folder first (re-run / update).
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl stop "$(systemd-escape -p --suffix=automount "$mp" 2>/dev/null)" >/dev/null 2>&1 || true
+        fi
+        mountpoint -q "$mp" 2>/dev/null && umount "$mp" >/dev/null 2>&1 || true
+        run_cmd install -d -m 0755 "$mp"
+        if [[ -n "$user" ]]; then
+            ( umask 077; printf 'username=%s\npassword=%s\n' "$user" "$pw" > "$_TS_CRED" )
+            chmod 0600 "$_TS_CRED"
+        fi
+        if ! _ts_smb_try_mount "$host" "$share" "$user" "$mp"; then
+            log_warn "Could not mount //${host}/${share}: $(_ts_smb_hint "$_ts_smb_err")"
+            [[ -n "$user" ]] && rm -f "$_TS_CRED"
+            continue
+        fi
+
+        # Permanent entry: read-only, mounted on first access, never blocks boot.
+        local opts="ro,uid=tune,gid=tune,file_mode=0444,dir_mode=0555,nofail,_netdev,x-systemd.automount,x-systemd.idle-timeout=120,x-systemd.mount-timeout=30"
+        if [[ -n "$user" ]]; then opts="credentials=${_TS_CRED},${opts}"; else opts="guest,${opts}"; fi
+        opts="${opts}${_ts_smb_vers:+,${_ts_smb_vers}}"
+        cp -n "$_TS_FSTAB" "${_TS_FSTAB}.audiophile-setup-tune.bak" 2>/dev/null || true
+        sed -i "\|${_TS_FSTAB_TAG}\$|d" "$_TS_FSTAB"
+        printf '%s %s cifs %s 0 0 %s\n' "//${host}/${share// /\\040}" "$mp" "$opts" "$_TS_FSTAB_TAG" >> "$_TS_FSTAB"
+        if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload >/dev/null 2>&1 || true
+            systemctl start "$(systemd-escape -p --suffix=automount "$mp" 2>/dev/null)" >/dev/null 2>&1 || true
+        fi
+        if command -v runuser >/dev/null 2>&1 && ! runuser -u tune -- ls "$mp" >/dev/null 2>&1; then
+            log_warn "Mounted, but the 'tune' account cannot read ${mp} — check the share's permissions on the NAS."
+        fi
+        log_info "Network music mounted: //${host}/${share} -> ${mp} (read-only, mounted on first use)."
+        log_info "In Tune → Settings, add ${mp} as a music folder."
+        {
+            echo "TUNE_SMB_HOST=${host}"
+            echo "TUNE_SMB_SHARE=${share}"
+            echo "TUNE_SMB_MOUNT=${mp}"
+        } >> "$_ts_state" 2>/dev/null || true
+        return 0
+    done
+    log_warn "The network music share was NOT set up. Re-run this module later (sudo ./setup.sh --only install-tune-server) to try again."
+    [[ "${UNATTENDED:-0}" -ne 1 ]]
+}
+
+if ask_yes_no "Is your music on a NAS / network share (SMB)? Tune cannot mount it itself, so this wizard does it for you." N TUNE_SMB; then
+    _ts_configure_smb || { log_error "Network share setup failed (unattended)."; exit 1; }
 fi
 
 # --- Let the service read a music folder under /home (Fedora closes it) -------

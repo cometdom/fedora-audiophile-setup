@@ -1146,7 +1146,7 @@ function progress(){const has=total>0&&cur>0;$('progw').hidden=$('pcap').hidden=
 function showRun(){viewing=true;$('setup-start').hidden=true;$('run').hidden=false}
 function back(){viewing=false;sessionStorage.setItem('aui_dismissed',String(lastStarted));$('run').hidden=true;$('setup-start').hidden=false}
 $('again3').onclick=back;
-const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';poll()});
+const send=t=>post('/api/setup/input',{text:t}).then(()=>{$('ans').value='';$('ans').type='text';poll()});
 $('send').onclick=()=>send($('ans').value);$('enter').onclick=()=>send('');$('yes').onclick=()=>send('y');$('no').onclick=()=>send('n');
 $('ans').onkeydown=e=>{if(e.key=='Enter')send($('ans').value)};
 $('stop').onclick=()=>{if(confirm('Interrupt the setup? You can start it again later; finished steps are skipped safely.'))post('/api/setup/interrupt')};
@@ -1166,7 +1166,7 @@ async function poll(){clearTimeout(pollT);let again=true;
    sdkBusy=!!s.running;syncSdk();const ended=!s.running;$('stop').hidden=ended;$('again3').hidden=!ended;
    const yn=/\[(Y\/n|y\/N)\]\s*$/.test(partial);
    const asking=s.running&&partial&&(L.waiting||yn);
-   $('ask').hidden=!asking;if(asking){$('askq').textContent=partial.trim();$('yn').hidden=!yn}
+   $('ask').hidden=!asking;if(asking){$('askq').textContent=partial.trim();$('yn').hidden=!yn;$('ans').type=/password|mot de passe/i.test(partial)?'password':'text'}
    const noSdk=ended&&s.status=='failed'&&/Diretta SDK not found/.test($('term').textContent);$('bsdk').hidden=!noSdk;$('bok').hidden=!(ended&&s.status=='done');$('bbad').hidden=!(ended&&s.status=='failed'&&!noSdk);
    if(ended&&s.status=='done'){$('bokp').textContent=s.dry_run?'This was a preview: nothing was changed.':'Reboot to start on the real-time kernel.';
     $('b-reboot').hidden=!!s.dry_run;$('offnow').hidden=!s.autooff;$('keeprow').hidden=!(s.setup_mode&&!s.dry_run&&!keptCode);$('keptbox').hidden=!keptCode}
