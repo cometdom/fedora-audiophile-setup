@@ -231,6 +231,22 @@ class Http(unittest.TestCase):
         (aui.CONF_DIR / "components.env").write_text("USER_NAME=nobody-xyz\n")        # back to token mode
         self.assertEqual(self.req("/api/status")[0], 401)
         self.assertEqual(self.req("/api/shutdown", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 400)  # only in setup mode
+        # power: needs auth + header, validates the action, refuses while a run is live
+        calls = []; aui.run_power = lambda a: calls.append(a)
+        self.assertEqual(self.req("/api/power", "POST", {"action": "reboot"}, {"X-AUI": "1"})[0], 401)
+        hdr = {"X-AUI": "1", "Cookie": cookie}
+        self.assertEqual(self.req("/api/power", "POST", {"action": "format"}, hdr)[0], 400)
+        self.assertEqual(self.req("/api/power", "POST", {"action": "reboot"}, hdr)[0], 202)
+        self.assertEqual(self.req("/api/power", "POST", {"action": "poweroff"}, hdr)[0], 202)
+        time.sleep(0.3); self.assertEqual(sorted(calls), ["poweroff", "reboot"])
+        aui.alsa_running, orig = (lambda *a: True), aui.alsa_running
+        c, body, _ = self.req("/api/power", "POST", {"action": "reboot"}, hdr)
+        self.assertEqual(c, 409); self.assertTrue(json.loads(body)["playing"])
+        self.assertEqual(self.req("/api/power", "POST", {"action": "reboot", "force": True}, hdr)[0], 202)
+        aui.alsa_running = orig
+        aui.JOB.running = True
+        self.assertEqual(self.req("/api/power", "POST", {"action": "reboot", "force": True}, hdr)[0], 409)
+        aui.JOB.running = False
         self.assertEqual(self.req("/api/update/evil", "POST", {}, {"X-AUI": "1", "Cookie": cookie})[0], 404)
 
 

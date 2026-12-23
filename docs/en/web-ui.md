@@ -17,6 +17,10 @@ Interactively it first asks **web browser or terminal?**. Pick the browser: the 
 
 On an already-set-up host the **Updates** screen can also be installed by module `15-web-ui` (asked at the end of the wizard, default **N**).
 
+## Reboot and shut down
+
+Two buttons at the top of every screen (with a confirmation). They are refused while a setup run or an update is live, and warn first if an audio stream is running. After **Reboot** the page waits for the machine and reloads by itself — unless the setup was already finished, in which case the web page has closed itself, as designed.
+
 ## Setup screen
 
 Two modes:

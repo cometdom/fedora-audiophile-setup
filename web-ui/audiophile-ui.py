@@ -417,6 +417,15 @@ def disable_socket() -> None:
                    stdin=subprocess.DEVNULL, check=False)
 
 
+POWER_ACTIONS = {"reboot": "reboot", "poweroff": "poweroff"}
+
+
+def run_power(action: str) -> None:
+    """Replaced in tests. Delayed so the HTTP answer reaches the browser first."""
+    time.sleep(1.5)
+    subprocess.run(["systemctl", POWER_ACTIONS[action]], stdin=subprocess.DEVNULL, check=False)
+
+
 def mark_autooff() -> None:
     if setup_mode_open():
         STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -550,7 +559,9 @@ details{margin:.4rem 0}summary{cursor:pointer;font-weight:600}.opt{display:flex;
 <div id="login" hidden><p>Enter the access token shown in the terminal (or <code>sudo cat /etc/audiophile-ui/token</code> on the host).</p>
 <input id="tok" type="password" autocomplete="current-password"> <button id="go">Sign in</button> <span id="err" class="m"></span></div>
 <div id="app" hidden>
-<nav><button id="t-setup" aria-pressed="true">Setup</button><button id="t-upd" aria-pressed="false">Updates</button></nav>
+<nav><button id="t-setup" aria-pressed="true">Setup</button><button id="t-upd" aria-pressed="false">Updates</button>
+<span style="flex:1"></span><button id="reboot" title="Restart this machine">⟳ Reboot</button><button id="poweroff" title="Shut this machine down">⏻ Shut down</button></nav>
+<p id="pw" class="card" hidden></p>
 
 <section id="setup">
  <div id="setup-start">
@@ -585,6 +596,18 @@ function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==u
 function tab(n){$('setup').hidden=n!='setup';$('upd').hidden=n!='upd';
  $('t-setup').setAttribute('aria-pressed',n=='setup');$('t-upd').setAttribute('aria-pressed',n=='upd');if(n=='upd')refreshUpd()}
 $('t-setup').onclick=()=>tab('setup');$('t-upd').onclick=()=>tab('upd');
+
+/* ---------- Power ---------- */
+async function power(action,force){
+ const r=await post('/api/power',{action,force:!!force});const j=await r.json().catch(()=>({}));
+ if(r.status==409&&j.playing){if(confirm('Audio is playing. '+(action=='reboot'?'Reboot':'Shut down')+' anyway?'))return power(action,true);return}
+ if(!r.ok){alert(j.error||'refused');return}
+ const pw=$('pw');pw.hidden=false;$('reboot').disabled=$('poweroff').disabled=true;clearTimeout(pollT);
+ if(action=='poweroff'){pw.textContent='The machine is shutting down. You can close this tab. Switch it back on with its power button.';return}
+ pw.textContent='Rebooting… this page reconnects by itself. (If the setup was already finished, the web page stays switched off after the reboot — that is expected.)';
+ let down=false;const t=setInterval(async()=>{try{const x=await fetch('/',{cache:'no-store'});if(x.ok&&down){clearInterval(t);location.reload()}}catch(e){down=true}},3000)}
+$('reboot').onclick=()=>{if(confirm('Reboot the machine now?'))power('reboot')};
+$('poweroff').onclick=()=>{if(confirm('Shut the machine down now? You will need to press its power button to start it again.'))power('poweroff')};
 
 /* ---------- Setup ---------- */
 let offset=0,catalog=[],pollT=null,viewing=false,lastStarted='';
@@ -761,7 +784,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(401, {"error": "invalid token"})
         if not self._authed():
             return self._json(401, {"error": "auth required"})
-        if path.startswith("/api/setup/") or path == "/api/shutdown":
+        if path.startswith("/api/setup/") or path in ("/api/shutdown", "/api/power"):
             return self._setup_post(path)
         m = re.fullmatch(r"/api/update/(drup|s2d|self)", path)
         if not m:
@@ -801,6 +824,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/api/setup/input":
                 SETUP.send(str(body.get("text", "")))
                 return self._json(200, {"ok": True})
+            if path == "/api/power":
+                action = body.get("action")
+                if action not in POWER_ACTIONS:
+                    raise ValueError("action must be reboot or poweroff")
+                if SETUP.running or JOB.running:
+                    return self._json(409, {"error": "a setup or update is running — wait for it to finish (or stop it) first"})
+                if alsa_running() and not body.get("force"):
+                    return self._json(409, {"error": "an audio stream is running", "playing": True})
+                self._json(202, {"ok": True, "action": action})
+                threading.Thread(target=run_power, args=(action,), daemon=True).start()
+                return
             if path == "/api/shutdown":
                 if not setup_mode_open():
                     return self._json(400, {"error": "only in setup mode"})
