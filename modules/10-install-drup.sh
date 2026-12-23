@@ -288,6 +288,10 @@ if [[ "$_drup_run_install" -eq 1 ]]; then
     fi
 fi
 
+# DRUP's install.sh may have written its own MTU into the NetworkManager
+# profile: bring it back to the shared value.
+diretta_nm_sync_mtu "$_drup_diretta_iface"
+
 # --- 7. Install the systemd service via DRUP's own installer -------------
 
 log_info "Running ${_drup_dir}/systemd/install-systemd.sh (root) to deploy /opt/diretta-renderer-upnp + service unit."

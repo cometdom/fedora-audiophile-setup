@@ -27,6 +27,7 @@ _dn_iface=$(diretta_pick_iface DIRETTA_NIC_PICK) || {
 # Without "keep": an MTU already set is shown and the user may change it.
 ensure_diretta_mtu_link "$_dn_iface"
 ensure_diretta_nm_connection "$_dn_iface"
+diretta_nm_sync_mtu "$_dn_iface"
 
 if [[ "${DRY_RUN:-0}" -eq 0 ]]; then
     log_info "Diretta NIC ${_dn_iface}: MTU $(diretta_current_mtu || true) — used by DRUP, slim2Diretta and Tune Server. Applied at next boot."

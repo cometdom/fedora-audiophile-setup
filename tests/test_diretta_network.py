@@ -59,6 +59,48 @@ class DirettaNetwork(unittest.TestCase):
             self.link.unlink(missing_ok=True)
             r = self.module(ua); self.assertNotEqual(r.returncode, 0, ua); self.assertFalse(self.link.exists())   # aborts, never writes
 
+    def nm(self, profiles):
+        """NetworkManager active + a stateful nmcli: profiles = {uuid: (type, interface-name, mtu)}."""
+        state = self.d / "nm.state"
+        state.write_text("".join(f"{u}|{t}|{i}|{m}\n" for u, (t, i, m) in profiles.items()))
+        (self.bin / "systemctl").write_text("#!/bin/bash\nexit 0\n")
+        (self.bin / "nmcli").write_text(f'''#!/bin/bash
+S={state}
+case "$*" in
+  "-t -f UUID,TYPE connection show") awk -F'|' '{{print $1":"$2}}' $S ;;
+  "-g connection.interface-name connection show uuid "*) awk -F'|' -v u="${{@: -1}}" '$1==u{{print $3}}' $S ;;
+  "-g 802-3-ethernet.mtu connection show uuid "*) awk -F'|' -v u="${{@: -1}}" '$1==u{{print $4}}' $S ;;
+  "connection modify uuid "*) u="$4"; m="$6"; awk -F'|' -v OFS='|' -v u="$u" -v m="$m" '$1==u{{$4=m}}{{print}}' $S > $S.n && mv $S.n $S; echo "modify $u $m" >> {self.d}/nm.calls ;;
+  *) exit 0 ;;
+esac
+''')
+        for n in ("systemctl", "nmcli"): (self.bin / n).chmod(0o755)
+        return state
+
+    def test_networkmanager_profile_with_another_mtu_is_aligned(self):
+        state = self.nm({"u-1": ("802-3-ethernet", "eth-diretta", "16347"), "u-2": ("802-3-ethernet", "eth-lan", "1500"),
+                         "u-3": ("802-3-ethernet", "eth-diretta", "auto"), "u-4": ("wifi", "eth-diretta", "9000")})
+        r = self.module({"DIRETTA_MTU": "3"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rows = dict(l.split("|")[0:1] + [l.split("|")[3]] for l in state.read_text().splitlines())
+        self.assertEqual(rows["u-1"], "16128")                       # the Diretta profile now agrees with the shared MTU
+        self.assertEqual((rows["u-2"], rows["u-3"], rows["u-4"]), ("1500", "auto", "9000"))   # LAN, auto and non-ethernet untouched
+        self.assertEqual((self.d / "nm.calls").read_text().count("modify"), 1)
+
+    def test_matching_or_absent_profile_is_left_alone_and_dry_run_changes_nothing(self):
+        state = self.nm({"u-1": ("802-3-ethernet", "eth-diretta", "16128")})
+        self.assertEqual(self.module({"DIRETTA_MTU": "3"}).returncode, 0)
+        self.assertFalse((self.d / "nm.calls").exists())
+        state = self.nm({"u-1": ("802-3-ethernet", "eth-diretta", "16347")})
+        self.assertEqual(self.module({"DIRETTA_MTU": "3"}, dry=True).returncode, 0)
+        self.assertIn("16347", state.read_text())
+
+    def test_shared_helper_runs_after_an_installer_changed_the_profile(self):
+        self.module({"DIRETTA_MTU": "2"})
+        state = self.nm({"u-1": ("802-3-ethernet", "eth-diretta", "16347")})      # DRUP's install.sh wrote its own value
+        r = self.sh("diretta_nm_sync_mtu enp1s0")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("|9014", state.read_text())
+
     def test_default_is_jumbo_9014(self):
         self.assertEqual(self.module().returncode, 0); self.assertEqual(self.mtu(), "9014")
 
