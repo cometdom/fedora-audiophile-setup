@@ -639,3 +639,5 @@ Diretta network not configured — run: sudo ./setup.sh --only diretta-network |
   4) other  (any value from 1400 to 16128) |||   4) autre  (toute valeur de 1400 à 16128)
 MTU value (1400-16128): ||| Valeur du MTU (1400-16128) :
 Unattended: the Diretta MTU answer is invalid (use 1-3, or a value from 1400 to 16128). ||| Mode non interactif : la réponse MTU Diretta est invalide (1 à 3, ou une valeur de 1400 à 16128).
+NetworkManager profile {1} on {2} forces MTU {3}, overriding the shared Diretta MTU {4} — aligning it. ||| Le profil NetworkManager {1} sur {2} impose un MTU de {3}, qui écrase le MTU Diretta commun {4} — alignement en cours.
+Could not change the MTU of profile {1}. ||| Impossible de changer le MTU du profil {1}.

@@ -254,6 +254,10 @@ if [[ "$_s2d_run_install" -eq 1 ]]; then
     fi
 fi
 
+# slim2Diretta's install.sh may have written its own MTU into the NetworkManager
+# profile: bring it back to the shared value.
+diretta_nm_sync_mtu "$_s2d_diretta_iface"
+
 # --- 8. Post-process /etc/default/slim2diretta ---------------------------
 
 _s2d_set_conf_var() {
