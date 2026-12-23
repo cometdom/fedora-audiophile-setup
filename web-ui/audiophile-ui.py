@@ -1289,7 +1289,7 @@ const FR={
  'Override the default source (/home/lyrionmusicserver) — only needed if /home isn\'t a separate mount on this host; a plain env var, never prompted for':'Remplace la source par défaut (/home/lyrionmusicserver) — utile seulement si /home n\'est pas un montage séparé sur cet hôte ; simple variable d\'environnement, jamais demandée',
  'Override the default source (/home/tune-data) — same as above, e.g. for an appliance with no /home at all (Tune OS: no user accounts, single root partition — use a dedicated mount instead, e.g. /persist/tune-data)':'Remplace la source par défaut (/home/tune-data) — comme ci-dessus, par ex. pour un appareil sans /home (Tune OS : pas de comptes utilisateur, une seule partition racine — utilisez plutôt un montage dédié, par ex. /persist/tune-data)',
  'Persist Lyrion Music Server\'s /var/lib/lyrionmusicserver (default N)':'Rendre persistant /var/lib/lyrionmusicserver de Lyrion Music Server (défaut N)',
- 'Persist Tune Server\'s /opt/tune (binary + data, self-update included) (default N)':'Rendre persistant /opt/tune de Tune Server (binaire + données, mise à jour automatique incluse) (défaut N)',
+ 'Persist Tune Server\'s data in RAM mode: /var/lib/tune, or /opt/tune on Tune OS (default N)':'Rendre persistantes les données de Tune Server en mode RAM : /var/lib/tune, ou /opt/tune sur Tune OS (défaut N)',
  'Pin per-core frequencies, advanced (default N)':'Verrouiller les fréquences par cœur, avancé (défaut N)',
  'Poll-mode on specific cores, advanced (default N)':'Poll-mode sur des cœurs précis, avancé (défaut N)',
  'Re-run its install.sh when present (default N)':'Relancer son install.sh s\'il est présent (défaut N)',

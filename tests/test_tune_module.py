@@ -81,6 +81,13 @@ exit 0""")
         self.assertFalse(self.link.exists())
         r, _ = self.run_module(dry=True); self.assertFalse(self.link.exists())
 
+    def test_warns_when_var_is_in_ram_but_still_installs(self):
+        r, log = self.run_module(extra_env={"TUNE_VAR_FSTYPE": "tmpfs"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("LOST at the next reboot", r.stdout + r.stderr); self.assertIn("INSTALLER-ARGS", log)   # warning only
+        r, _ = self.run_module(extra_env={"TUNE_VAR_FSTYPE": "xfs"})
+        self.assertNotIn("LOST at the next reboot", r.stdout + r.stderr)
+
     def test_default_off(self):
         r, log = self.run_module({"TUNE_INSTALL": "N"})
         self.assertEqual(r.returncode, 0); self.assertEqual(log, "")
