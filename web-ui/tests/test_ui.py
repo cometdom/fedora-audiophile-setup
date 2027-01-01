@@ -222,6 +222,38 @@ class Sdk(unittest.TestCase):
             finally:
                 aui.TUNE_BIN, aui.TUNE_STATE, aui.TUNE_UNIT = old; aui._bin_cache.clear()
 
+    def test_update_tolerates_moved_tags_and_keeps_the_service_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp); (home / "DirettaRendererUPnP" / ".git").mkdir(parents=True)
+            old = (aui.pwd, aui.unit_known, aui.service_active, aui.unit_enabled)
+            aui.pwd = types.SimpleNamespace(getpwnam=lambda u: types.SimpleNamespace(pw_dir=str(home), pw_uid=os.getuid(), pw_gid=os.getgid()))
+            cfg = {"USER_NAME": "u", "DRUP_DIR": str(home / "DirettaRendererUPnP"), "DRUP_BUILD_ENV": "LLVM=1"}
+            try:
+                aui.unit_known, aui.service_active, aui.unit_enabled = (lambda u: True), (lambda u: True), (lambda u: True)
+                steps = aui.plan_steps("drup", cfg)
+                self.assertIn("git fetch --tags --prune --force", steps[0][1][-1])             # tags moved upstream: do not abort
+                self.assertEqual([d for d, _ in steps], ["git pull", "stop service", "build", "deploy", "start service"])
+                self.assertEqual(steps[-1][1], ["systemctl", "restart", "diretta-renderer.service"])   # a running service is restarted
+                aui.unit_known, aui.service_active, aui.unit_enabled = (lambda u: True), (lambda u: False), (lambda u: False)
+                steps = aui.plan_steps("drup", cfg); self.assertEqual([d for d, _ in steps][-2:], ["keep service disabled", "start service"])
+                log = tempfile.TemporaryFile("w+")
+                self.assertEqual(steps[-1][1](log), 0); log.seek(0); self.assertIn("left stopped", log.read())   # NOT started
+                calls = []
+                orig = aui.subprocess.run
+                aui.subprocess.run = lambda *a, **k: (calls.append(a[0]), types.SimpleNamespace(returncode=0))[1]
+                try:
+                    self.assertEqual(steps[-2][1](tempfile.TemporaryFile("w+")), 0)
+                finally:
+                    aui.subprocess.run = orig
+                self.assertIn(["systemctl", "disable", "diretta-renderer.service"], calls)             # the deployer's enable is undone
+                aui.unit_known = lambda u: False                                                       # never deployed: old behaviour
+                self.assertEqual(aui.plan_steps("drup", cfg)[-1][1], ["systemctl", "restart", "diretta-renderer.service"])
+                s2 = {"USER_NAME": "u", "S2D_DIR": str(home / "DirettaRendererUPnP"), "S2D_BUILD_ENV": ""}
+                aui.unit_known, aui.service_active, aui.unit_enabled = (lambda u: True), (lambda u: False), (lambda u: False)
+                self.assertEqual([d for d, _ in aui.plan_steps("s2d", s2)][-2:], ["keep service disabled", "start service"])
+            finally:
+                aui.pwd, aui.unit_known, aui.service_active, aui.unit_enabled = old
+
     def test_rebuild_forces_the_newest_sdk(self):
         with tempfile.TemporaryDirectory() as t:
             home = Path(t); (home / "DirettaRendererUPnP" / ".git").mkdir(parents=True)

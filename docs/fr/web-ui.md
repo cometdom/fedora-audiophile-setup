@@ -69,6 +69,7 @@ Une case **Preview** lance `--dry-run`. La sortie s'affiche en direct. L'étape 
 ## Ce qu'elle ne fait pas
 
 - **Pas de `dnf update`.** Les paquets système peuvent installer un noyau standard non-RT, déplacer l'entrée GRUB par défaut et défaire le réglage. Mettez Fedora à jour vous-même, délibérément.
+- **Les mises à jour laissent le service comme elles l'ont trouvé.** Un service DRUP / slim2Diretta arrêté et désactivé (par exemple parce que Tune pilote la cible Diretta) est mis à jour mais **ni démarré ni réactivé** ; des étiquettes (tags) déplacées en amont ne font plus échouer l'étape `git pull` (`git fetch --tags --force`).
 - **Mettre à jour ce dépôt** rafraîchit aussi l'interface web installée (`/usr/local/lib/audiophile-ui/`), puis la redémarre quelques secondes plus tard : rechargez la page (Ctrl+F5). Les interfaces installées **avant la v2.4.8** ne faisaient que le `git pull` : lancez une fois `sudo ./setup.sh --only web-ui` pour les mettre à niveau (mêmes réponses qu'à l'installation) ; ensuite l'onglet Mises à jour se tient à jour tout seul.
 - Elle ne touche jamais aux arborescences source de DRUP / slim2Diretta au-delà d'un `git pull` en avance rapide et de leurs propres scripts de compilation. L'interface vit uniquement dans ce dépôt.
 
