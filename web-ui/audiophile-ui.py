@@ -693,6 +693,40 @@ def service_active(unit: str | None) -> bool:
     return subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
 
 
+def unit_known(unit: str | None) -> bool:
+    if not unit:
+        return False
+    r = subprocess.run(["systemctl", "list-unit-files", "--no-legend", unit], capture_output=True, text=True)
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def unit_enabled(unit: str | None) -> bool:
+    return bool(unit) and subprocess.run(["systemctl", "is-enabled", "--quiet", unit]).returncode == 0
+
+
+def service_steps(unit: str, kind: str):
+    """(stop, start/keep-state) steps for an update that restarts `unit`. The update must leave the
+    service as it found it: a renderer the owner disabled on purpose (e.g. Tune drives the Diretta
+    target instead) must not be started — two hosts on one target — nor re-enabled by the deployer."""
+    known, was_active, was_enabled = unit_known(unit), service_active(unit), unit_enabled(unit)
+    stop = ("stop service", ["systemctl", "stop", unit])
+    if not known or was_active:
+        return stop, ("start service", ["systemctl", "restart", unit]), None
+
+    def leave_stopped(log):
+        log.write(f"{unit} was not running before the update — left stopped.\n")
+        return 0
+
+    def keep_disabled(log):
+        if was_enabled or not unit_known(unit):
+            return 0
+        r = subprocess.run(["systemctl", "disable", unit], stdout=log, stderr=subprocess.STDOUT)
+        log.write(f"{unit} was disabled before the update — kept disabled.\n")
+        return r.returncode
+
+    return stop, ("start service", leave_stopped), ("keep service disabled", keep_disabled)
+
+
 def component_status(name: str, cfg: dict) -> dict:
     c = COMPONENTS[name]
     directory = cfg.get(c["conf_dir"], "")
@@ -934,7 +968,7 @@ def plan_steps(name: str, cfg: dict):
         raise ValueError("invalid build options in components.env")
     q = lambda s: "'" + s.replace("'", "'\\''") + "'"
     as_user = lambda script: ["runuser", "-u", user, "--", "bash", "-lc", script]
-    pull_cmd = f"cd {q(directory)} && git fetch --tags --prune && git pull --ff-only"
+    pull_cmd = f"cd {q(directory)} && git fetch --tags --prune --force && git pull --ff-only"
     prefix = f"{env} " if env else ""
     if name in ("drup", "s2d"):
         sdk = sdk_installed(pwd.getpwnam(user).pw_dir)
@@ -944,18 +978,17 @@ def plan_steps(name: str, cfg: dict):
     if name == "self":
         steps.append(("redeploy the installed web interface", redeploy_ui(directory)))
     if name == "drup":
-        steps += [
-            ("stop service", ["systemctl", "stop", c["service"]]),
-            ("build", as_user(f"cd {q(directory)} && {prefix}./install.sh --build")),
-            ("deploy", ["bash", str(Path(directory) / "systemd" / "install-systemd.sh")]),
-            ("start service", ["systemctl", "restart", c["service"]]),
-        ]
+        stop, start, keep = service_steps(c["service"], name)
+        steps += [stop,
+                  ("build", as_user(f"cd {q(directory)} && {prefix}./install.sh --build")),
+                  ("deploy", ["bash", str(Path(directory) / "systemd" / "install-systemd.sh")])]
+        steps += [keep] if keep else []
+        steps.append(start)
     elif name == "s2d":
-        steps += [
-            ("stop service", ["systemctl", "stop", c["service"]]),
-            ("update", as_user(f"cd {q(directory)} && {prefix}./install.sh --update")),
-            ("start service", ["systemctl", "restart", c["service"]]),
-        ]
+        stop, start, keep = service_steps(c["service"], name)
+        steps += [stop, ("update", as_user(f"cd {q(directory)} && {prefix}./install.sh --update"))]
+        steps += [keep] if keep else []
+        steps.append(start)
     return steps
 
 
